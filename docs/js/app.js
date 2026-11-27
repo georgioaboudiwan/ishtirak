@@ -115,7 +115,9 @@
     wrench: 'M14.5 3.5a5 5 0 0 0-4.6 6.8L3.5 16.7V20.5h3.8l6.4-6.4a5 5 0 0 0 6.8-4.6l-3 1.5-2.6-2.6 1.5-3z',
     power: 'M12 3v8M6.8 6.5a7 7 0 1 0 10.4 0',
     cash: 'M3 7h18v10H3zM12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM6.5 10v4M17.5 10v4',
-    gauge: 'M4 17a8 8 0 1 1 16 0M12 17l4.5-5.5'
+    gauge: 'M4 17a8 8 0 1 1 16 0M12 17l4.5-5.5',
+    sun: 'M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4',
+    moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z'
   };
 
   function icon(name, cls) {
@@ -1822,23 +1824,25 @@
       g.clearRect(0, 0, W, H);
       shown += (target - shown) * 0.06;
       const cx = W / 2; const cy = H / 2; const R = Math.min(W, H) * 0.36;
+      const lite = !!(window.Theme && window.Theme.isLight());
+      const fg = (a) => (lite ? `rgba(13,19,32,${a})` : `rgba(255,255,255,${a})`);
       const warm = hue === 1 ? ['#ff8a95', '#ff4d5e'] : hue === 2 ? ['#7af0bd', '#2fcf86'] : ['#ffd66e', '#ff7a2e'];
       const glow = hue === 1 ? 'rgba(255,93,108,' : hue === 2 ? 'rgba(61,220,151,' : 'rgba(255,159,10,';
       const core = g.createRadialGradient(cx, cy, 0, cx, cy, R * 1.5);
-      core.addColorStop(0, `${glow}${0.16 + 0.06 * Math.sin(t / 700)})`); core.addColorStop(1, 'rgba(0,0,0,0)');
+      core.addColorStop(0, `${glow}${(lite ? 0.1 : 0.16) + 0.06 * Math.sin(t / 700)})`); core.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = core; g.beginPath(); g.arc(cx, cy, R * 1.5, 0, Math.PI * 2); g.fill();
       const rot = t / 9000 + drag;
       g.lineCap = 'round';
-      g.strokeStyle = 'rgba(255,255,255,0.07)'; g.lineWidth = 14; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = fg(lite ? 0.08 : 0.07); g.lineWidth = 14; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
       const a0 = -Math.PI / 2; const a1 = a0 + Math.PI * 2 * Math.max(0.002, shown);
       const grad = g.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
       grad.addColorStop(0, warm[0]); grad.addColorStop(1, warm[1]);
       g.save(); g.shadowColor = `${glow}0.9)`; g.shadowBlur = 22; g.strokeStyle = grad; g.lineWidth = 14; g.beginPath(); g.arc(cx, cy, R, a0, a1); g.stroke(); g.restore();
-      g.fillStyle = '#fff'; g.save(); g.shadowColor = `${glow}1)`; g.shadowBlur = 16; g.beginPath(); g.arc(cx + R * Math.cos(a1), cy + R * Math.sin(a1), 5, 0, Math.PI * 2); g.fill(); g.restore();
+      g.fillStyle = lite ? '#ffffff' : '#fff'; g.save(); g.shadowColor = `${glow}1)`; g.shadowBlur = 16; g.beginPath(); g.arc(cx + R * Math.cos(a1), cy + R * Math.sin(a1), 5, 0, Math.PI * 2); g.fill(); g.restore();
       for (let i = 0; i < 72; i++) {
         const a = rot + (i / 72) * Math.PI * 2; const major = i % 6 === 0;
         const r1 = R + 20; const r2 = R + (major ? 30 : 25);
-        g.strokeStyle = major ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.1)'; g.lineWidth = major ? 2 : 1;
+        g.strokeStyle = major ? fg(lite ? 0.3 : 0.28) : fg(lite ? 0.12 : 0.1); g.lineWidth = major ? 2 : 1;
         g.beginPath(); g.moveTo(cx + r1 * Math.cos(a), cy + r1 * Math.sin(a)); g.lineTo(cx + r2 * Math.cos(a), cy + r2 * Math.sin(a)); g.stroke();
       }
       g.strokeStyle = 'rgba(124,108,255,0.45)'; g.lineWidth = 1.5; g.setLineDash([22, 10, 3, 10]); g.lineDashOffset = -t / 40;
@@ -1851,7 +1855,7 @@
         const onArc = ((p.a % 1) <= shown);
         const rr = R + (p.r - 0.5) * 18;
         const x = cx + rr * Math.cos(ang); const y = cy + rr * Math.sin(ang);
-        g.fillStyle = onArc ? `${glow}${0.5 + p.z * 0.5})` : `rgba(255,255,255,${0.08 + p.z * 0.12})`;
+        g.fillStyle = onArc ? `${glow}${0.5 + p.z * 0.5})` : fg(0.08 + p.z * 0.12);
         g.beginPath(); g.arc(x, y, onArc ? 1.2 + p.z * 1.8 : 0.8 + p.z, 0, Math.PI * 2); g.fill();
       }
     };
@@ -4473,6 +4477,19 @@
     let n;
     while ((n = w.nextNode())) fixDigits(n);
   }
+  function themeSheet(after) {
+    const cur = window.Theme ? window.Theme.get() : 'system';
+    const pick = (v) => { if (window.Theme) window.Theme.set(v); close(); after(); };
+    const opt = (v, ic, sub) => h('button', { type: 'button', class: `choice ${cur === v ? 'on' : ''}`, 'aria-pressed': String(cur === v), onclick: () => pick(v) },
+      h('span', { class: 'choice-ic' }, icon(ic)),
+      h('span', { class: 'grow' }, h('strong', null, t(`theme_${v}`)), h('small', { class: 'muted' }, sub)),
+      cur === v ? h('span', { class: 'choice-check' }, icon('check')) : null);
+    const close = sheet(t('theme'), h('div', { class: 'stack' },
+      opt('system', 'phone', t('themeSystemSub')),
+      opt('light', 'sun', t('themeLightSub')),
+      opt('dark', 'moon', t('themeDarkSub'))));
+  }
+
   function applyDisplayPrefs() {
     const root = document.documentElement;
     root.classList.toggle('big', store.get('big') === '1');
@@ -4611,6 +4628,7 @@
     parts.push(h('section', { class: 'card flush' },
       pushStatus() !== 'none' ? menuRow(t('notifications'), pushLabel(), () => togglePush(viewMore), 'bell') : null,
       menuRow(t('language'), state.lang === 'ar' ? 'العربية' : 'English', switchLang, 'globe'),
+      menuRow(t('theme'), t(`theme_${window.Theme ? window.Theme.get() : 'system'}`), () => themeSheet(viewMore), window.Theme && window.Theme.isLight() ? 'sun' : 'moon'),
       menuRow(t('textSize'), store.get('big') === '1' ? t('textLarge') : t('textNormal'), () => { if (store.get('big') === '1') store.del('big'); else store.set('big', '1'); applyDisplayPrefs(); viewMore(); }, 'text'),
       state.lang === 'ar' ? menuRow(t('numbers'), store.get('arnum') === '1' ? '١٢٣' : '123', () => {
         if (store.get('arnum') === '1') { store.del('arnum'); applyDisplayPrefs(); route(); } else { store.set('arnum', '1'); applyDisplayPrefs(); viewMore(); }
@@ -4743,7 +4761,7 @@
       };
       const busyNow = () => document.querySelector('.sheet-wrap') || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
       const hardReload = async () => {
-        try { await Promise.all(['index.html', 'js/config.js', 'js/i18n.js', 'js/app.js', 'js/vault.js', 'js/ocr.js', 'css/app.css'].map((u) => fetch(u, { cache: 'reload' }))); } catch {}
+        try { await Promise.all(['index.html', 'js/config.js', 'js/theme.js', 'js/i18n.js', 'js/app.js', 'js/vault.js', 'js/ocr.js', 'css/app.css'].map((u) => fetch(u, { cache: 'reload' }))); } catch {}
         try { const keys = await caches.keys(); await Promise.all(keys.filter((k) => !k.startsWith('ishtirak-ocr')).map((k) => caches.delete(k))); } catch {}
         try { await reg.unregister(); } catch {}
         location.reload();

@@ -364,7 +364,14 @@ window.I18N = {
     coPeople: "with {n} people",
     coPaidPeople: "Bills fully paid",
     coBills: "tap to switch",
-    swipeHint: "Slide or tap"
+    swipeHint: "Slide or tap",
+    theme: "Appearance",
+    theme_system: "Like my phone",
+    theme_light: "Light",
+    theme_dark: "Dark",
+    themeSystemSub: "Switches by itself when your phone changes",
+    themeLightSub: "Bright, best in daylight",
+    themeDarkSub: "Dark, easy on the eyes at night"
   },
   ar: {
     app: "اشتراك",
@@ -1038,6 +1045,13 @@ window.I18N = {
     coPeople: "لدى {n} مشتركين",
     coPaidPeople: "فواتير مدفوعة بالكامل",
     coBills: "اضغط للتبديل",
-    swipeHint: "اسحب أو اضغط"
+    swipeHint: "اسحب أو اضغط",
+    theme: "المظهر",
+    theme_system: "مثل الهاتف",
+    theme_light: "فاتح",
+    theme_dark: "داكن",
+    themeSystemSub: "يتبدّل تلقائياً عندما يتغيّر مظهر هاتفك",
+    themeLightSub: "مشرق، الأفضل في ضوء النهار",
+    themeDarkSub: "داكن، مريح للعين ليلاً"
   }
 };

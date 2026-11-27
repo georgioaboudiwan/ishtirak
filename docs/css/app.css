@@ -933,3 +933,72 @@ body::after { content: ''; position: fixed; inset: -20%; z-index: -2; pointer-ev
 @media (prefers-reduced-motion: reduce) { .core-value, .sw-text, .sw-arrow, .wave path, .mr-fg { animation: none !important; } }
 .bill-hero .core { width: calc(100% + 24px); height: min(78vw, 300px); margin: -8px -12px 0; }
 .bill-hero { padding-top: 14px; }
+html.light {
+  --bg: #f3f5fa; --panel: #ffffff; --panel-solid: #ffffff; --sunk: rgb(15 22 32 / .05); --raise: #f8f9fc;
+  --ink: #0d1320; --muted: #586274; --faint: #8a93a4; --line: rgb(15 22 32 / .09); --line-strong: rgb(15 22 32 / .16);
+  --amber-soft: rgb(255 170 0 / .16); --amber-text: #9a5b00; --good: #0f9d5f; --good-soft: rgb(15 157 95 / .12);
+  --bad: #e0384a; --bad-soft: rgb(224 56 74 / .1); --warn: #a35f00; --warn-soft: rgb(255 170 0 / .15);
+  --night: #ffffff; --night-2: #f6f7fb; --night-ink: #0d1320; --night-muted: #586274;
+  --shadow: 0 1px 2px rgb(15 22 32 / .05), 0 14px 34px -18px rgb(15 22 32 / .22);
+  --glow: 0 10px 26px -10px rgb(255 140 0 / .5);
+}
+html.light body::after { background:
+  radial-gradient(30% 25% at 85% 10%, rgb(255 170 30 / .22), transparent 70%),
+  radial-gradient(28% 24% at 10% 40%, rgb(124 108 255 / .14), transparent 70%),
+  radial-gradient(30% 26% at 60% 95%, rgb(57 198 255 / .12), transparent 70%); }
+html.light body::before { background-image: radial-gradient(rgb(15 22 32 / .07) 1px, transparent 1px); }
+html.light .head h1 { background: linear-gradient(180deg, #0d1320, #3a4456); -webkit-background-clip: text; background-clip: text; }
+html.light .card, html.light .money-card, html.light .tile, html.light .alert-row, html.light .load-line, html.light .month, html.light .push-card, html.light .round-card, html.light .summary {
+  background: linear-gradient(180deg, rgb(255 255 255 / .92), rgb(255 255 255 / .78)); border-color: rgb(15 22 32 / .07); box-shadow: var(--shadow); }
+html.light .money-card { background: radial-gradient(120% 80% at 50% 0%, rgb(255 170 30 / .1), transparent 60%), linear-gradient(180deg, #fff, rgb(255 255 255 / .85)); }
+html.light .item[role=button]:active, html.light button.item:active { background: rgb(15 22 32 / .04); }
+html.light .btn.ghost, html.light .btn.glass { background: #fff; border-color: var(--line-strong); box-shadow: 0 1px 2px rgb(15 22 32 / .06); }
+html.light .icon-btn { background: #fff; border-color: var(--line); }
+html.light input, html.light select, html.light textarea { background: #fff; border-color: var(--line-strong); }
+html.light input:focus, html.light select:focus, html.light textarea:focus { background: #fff; }
+html.light .seg, html.light .chip, html.light .choice { background: #fff; border-color: var(--line); }
+html.light .chip.on, html.light .pay-chips .chip.on, html.light .seg input:checked + span { background: var(--grad); color: var(--amber-ink); }
+html.light .sheet-wrap { background: rgb(15 22 32 / .35); }
+html.light .sheet { background: linear-gradient(180deg, #ffffff, #f6f7fb 40%); border-color: var(--line); box-shadow: 0 -20px 50px -20px rgb(15 22 32 / .3); }
+html.light .toast { background: rgb(255 255 255 / .95); color: var(--ink); border-color: var(--line); box-shadow: 0 18px 40px -16px rgb(15 22 32 / .35); }
+html.light .toast.good { background: #e6f8ef; color: #0b5c38; }
+html.light .toast.bad { background: #fdeaec; color: #8a1220; }
+html.light .toast.warn { background: #fff3d6; color: #6b4200; }
+html.light .skeleton { background: linear-gradient(90deg, rgb(15 22 32 / .05), rgb(15 22 32 / .1), rgb(15 22 32 / .05)); background-size: 200% 100%; }
+html.light .action, html.light .bill-hero { background: linear-gradient(160deg, #ffffff, #f7f8fc 70%) padding-box, conic-gradient(from var(--spin), rgb(255 178 26 / .1), #ffb21a 18%, #ff7a2e 26%, rgb(124 108 255 / .5) 40%, rgb(255 178 26 / .1) 55%) border-box;
+  box-shadow: 0 24px 50px -28px rgb(255 140 0 / .45), 0 12px 30px -20px rgb(15 22 32 / .25); color: var(--ink); }
+html.light .action.bad { background: linear-gradient(160deg, #fff, #fff6f7 70%) padding-box, conic-gradient(from var(--spin), rgb(224 56 74 / .1), #ff5d6c 20%, rgb(224 56 74 / .1) 50%) border-box; }
+html.light .action.done, html.light .bill-hero.clear { background: linear-gradient(160deg, #fff, #f3fbf7 70%) padding-box, conic-gradient(from var(--spin), rgb(15 157 95 / .1), #3ddc97 20%, rgb(15 157 95 / .1) 50%) border-box; }
+html.light .action-top small, html.light .bh-biz, html.light .bh-sub { color: var(--muted); }
+html.light .cycle { border-top-color: var(--line); }
+html.light .cycle li { color: var(--muted); }
+html.light .cycle li.now small { color: var(--ink); }
+html.light .cy-dot { background: rgb(15 22 32 / .07); color: var(--muted); }
+html.light .cycle li:not(:last-child)::after { background: rgb(15 22 32 / .1); }
+html.light .core-value, html.light .bill-hero .hero-num, html.light .dial-text strong { background-image: linear-gradient(100deg, #0d1320 30%, #b86a00 45%, #0d1320 60%); }
+html.light .core.bad .core-value { background-image: linear-gradient(100deg, #0d1320 30%, #c4283a 45%, #0d1320 60%); }
+html.light .core-dots i { background: rgb(15 22 32 / .18); }
+html.light .swipe { background: linear-gradient(180deg, #ffffff, #f6f7fb); border-color: rgb(255 150 0 / .45); color: var(--ink); }
+html.light .sw-text { background-image: linear-gradient(90deg, rgb(13 19 32 / .5) 0%, #0d1320 45%, #b86a00 55%, rgb(13 19 32 / .5) 100%); }
+html.light body.has-nav #dock { background: linear-gradient(180deg, rgb(255 255 255 / .82), rgb(255 255 255 / .7)); border-color: rgb(15 22 32 / .08); box-shadow: 0 16px 40px -14px rgb(15 22 32 / .35), inset 0 1px 0 #fff; }
+html.light #dock .lens { background: rgb(255 170 0 / .16); box-shadow: inset 0 0 0 1px rgb(255 150 0 / .35), 0 6px 18px -8px rgb(255 140 0 / .5); }
+html.light .tab.on { color: var(--ink); }
+html.light .hero-card { background: linear-gradient(160deg, #ffffff, #f6f7fb); border-color: var(--line); color: var(--ink); }
+html.light .hero-num { color: var(--ink); }
+html.light .hero-card small, html.light .hero-card .row span { color: var(--muted); }
+html.light .avatar { background: hsl(var(--hue) 70% 92%); color: hsl(var(--hue) 45% 32%); }
+html.light .power-banner .row-ic { background: rgb(255 255 255 / .7); }
+html.light .receipt { background: #fff; }
+html.light .voice-bar { background: linear-gradient(135deg, #fff, #f6f7fb); color: var(--ink); }
+html.light .wave.on path { filter: none; }
+html.light .tile::after { background: radial-gradient(180px circle at var(--mx, 50%) var(--my, 50%), rgb(255 170 0 / .2), transparent 60%); }
+html.light .card::after, html.light .alert-row::after { background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgb(255 170 0 / .1), transparent 60%); }
+html.light .ripple { background: radial-gradient(circle, rgb(255 170 0 / .35), rgb(255 170 0 / .12) 40%, transparent 70%); }
+html.light .welcome h1 { background: linear-gradient(180deg, #0d1320 30%, #b86a00); -webkit-background-clip: text; background-clip: text; }
+html.light .notice-bar { color: var(--warn); }
+html.light .dial-track { stroke: rgb(15 22 32 / .08); }
+html.light .dial-needle { stroke: #0d1320; }
+html.light .dial-hub { fill: #0d1320; stroke: #fff; }
+.choice.on { border-color: rgb(255 178 26 / .6); box-shadow: 0 0 0 3px rgb(255 178 26 / .15); }
+.choice-check { width: 30px; height: 30px; border-radius: 99px; display: grid; place-items: center; background: var(--grad); color: var(--amber-ink); flex: none; }
+.choice-check .ic { width: 18px; height: 18px; stroke-width: 2.6; }
