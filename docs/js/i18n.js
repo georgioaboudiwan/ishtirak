@@ -358,7 +358,13 @@ window.I18N = {
     rcThanks: "Thank you",
     rcSendImage: "Send receipt",
     rcText: "Text",
-    waMissing: "WhatsApp didn't open. Check that it is installed on this phone."
+    waMissing: "WhatsApp didn't open. Check that it is installed on this phone.",
+    updating: "Updating to version {v}…",
+    coLeft: "Left to collect",
+    coPeople: "with {n} people",
+    coPaidPeople: "Bills fully paid",
+    coBills: "tap to switch",
+    swipeHint: "Slide or tap"
   },
   ar: {
     app: "اشتراك",
@@ -1026,6 +1032,12 @@ window.I18N = {
     rcThanks: "شكراً لكم",
     rcSendImage: "إرسال الإيصال",
     rcText: "نص",
-    waMissing: "لم يُفتح واتساب. تأكّد من أنه مثبّت على هذا الهاتف."
+    waMissing: "لم يُفتح واتساب. تأكّد من أنه مثبّت على هذا الهاتف.",
+    updating: "جارٍ التحديث إلى الإصدار {v}…",
+    coLeft: "المتبقي للتحصيل",
+    coPeople: "لدى {n} مشتركين",
+    coPaidPeople: "فواتير مدفوعة بالكامل",
+    coBills: "اضغط للتبديل",
+    swipeHint: "اسحب أو اضغط"
   }
 };

@@ -145,6 +145,25 @@
     $fab.replaceChildren(...fabs);
     $app.dataset.route = state.route || '';
     if (same) $app.scrollTop = keep; else { $app.scrollTop = 0; window.scrollTo(0, 0); }
+    countUp(!same);
+  }
+
+  function countUp(animate) {
+    const els = $app.querySelectorAll('[data-to]');
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    els.forEach((el) => {
+      const to = Number(el.dataset.to) || 0;
+      if (!animate || calm || to <= 0) { el.textContent = money(to); return; }
+      const t0 = performance.now(); const dur = 1100;
+      const step = (now) => {
+        const k = Math.min(1, (now - t0) / dur);
+        const e = 1 - Math.pow(1 - k, 3);
+        el.textContent = money(Math.round(to * e * 100) / 100);
+        if (k < 1 && el.isConnected) requestAnimationFrame(step);
+      };
+      el.textContent = money(0);
+      requestAnimationFrame(step);
+    });
   }
 
   function meter(pct) {
@@ -1643,8 +1662,11 @@
         cycle: [!!tariff.data, readingsDone || !metered.length, bills.data.length > 0, bills.data.length > 0 && !unpaid.length]
       }) : null,
       people.length ? h('section', { class: 'money-card' },
-        h('div', { class: 'dial-wrap' }, dial(billed > 0 ? paid / billed : 0),
-          h('div', { class: 'dial-text' }, h('small', null, t('mnCollected')), h('strong', { class: 'amount' }, money(paid)), h('span', null, t('mnOf', { total: ltr(money(billed)) })))),
+        reactor({ modes: [
+          { label: t('mnCollected'), value: paid, sub: t('mnOf', { total: ltr(money(billed)) }), pct: billed > 0 ? paid / billed : 0 },
+          billed - paid > 0 ? { label: t('coLeft'), value: billed - paid, sub: t('coPeople', { n: unpaidPeople }), pct: billed > 0 ? (billed - paid) / billed : 0, hue: 1 } : null,
+          bills.data.length ? { label: t('coPaidPeople'), value: 0, text: `${bills.data.length - unpaid.length}/${bills.data.length}`, sub: t('coBills'), pct: (bills.data.length - unpaid.length) / bills.data.length, hue: 2 } : null
+        ] }),
         h('div', { class: 'row between money-foot' },
           unpaid.length ? h('span', null, t('mnLeft', { amt: ltr(money(billed - paid)), n: unpaidPeople })) : h('span', null, bills.data.length ? t('allPaid') : t('noBillsYet')),
           unpaid.length ? h('button', { type: 'button', class: 'link', onclick: () => go('bills') }, t('mnSee')) : null),
@@ -1654,9 +1676,9 @@
       alerts.length ? h('div', { class: 'stack' }, alerts) : null,
       people.length ? h('h3', { class: 'section-title' }, t('everything')) : null,
       people.length ? h('div', { class: 'tiles' },
-        tile(t('tlReadings'), 'camera', () => go('readings'), metered.length ? t('tlReadingsSub', { n: readCount, total: metered.length }) : t('noMeteredShort'), readingsDone ? 'ok' : ''),
+        tile(t('tlReadings'), 'camera', () => go('readings'), metered.length ? t('tlReadingsSub', { n: readCount, total: metered.length }) : t('noMeteredShort'), readingsDone ? 'ok' : '', null, metered.length ? miniRing(readCount / metered.length) : null),
         tile(t('tlCollect'), 'cash', () => go('round'), unpaid.length ? t('tlCollectSub', { n: unpaidPeople }) : t('tlNothing'), '', null),
-        tile(t('pwTitle'), 'power', () => powerSheet(hd.notice, again), noticeKind === 'off' ? t('tlOff') : noticeKind === 'maint' ? t('pwMaint') : t('tlOn'), noticeKind === 'off' ? 'bad' : noticeKind === 'maint' ? 'warn' : 'on'),
+        tile(t('pwTitle'), 'power', () => powerSheet(hd.notice, again), noticeKind === 'off' ? t('tlOff') : noticeKind === 'maint' ? t('pwMaint') : t('tlOn'), noticeKind === 'off' ? 'bad' : noticeKind === 'maint' ? 'warn' : 'on', null, waveSvg(noticeKind === 'off' ? 'off' : noticeKind === 'maint' ? 'maint' : 'on')),
         tile(t('tlLate'), 'bell', () => go('late'), lateOpen ? t('tlLateSub', { n: lateOpen }) : t('tlNothing'), lateOpen ? 'warn' : '', lateOpen || null),
         tile(t('stepPrice'), 'tag', () => tariffSheet(tariff.data, viewHome), tariff.data ? (aboveOfficial ? t('aboveOfficial') : t('tlPriceSub', { kwh: ltr(money(tariff.data.kwh_price)) })) : t('priceNotSet'), aboveOfficial || !tariff.data ? 'warn' : ''),
         tile(t('costsTitle'), 'wrench', () => go('costs'), t('tlCostsSub'))) : null,
@@ -1685,16 +1707,214 @@
       const [x0, y0] = pt(a, r - 18); const [x1, y1] = pt(a, r - (major ? 30 : 24));
       svg.append(el('line', { x1: x0.toFixed(2), y1: y0.toFixed(2), x2: x1.toFixed(2), y2: y1.toFixed(2), class: `dial-tick ${major ? 'major' : ''} ${a <= p + 0.001 && p > 0 ? 'lit' : ''}` }));
     }
+    const ringArc = (rr) => { const [x0, y0] = pt(0, rr); const [x1, y1] = pt(1, rr); return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${rr} ${rr} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
+    svg.append(el('path', { d: ringArc(r + 14), class: 'dial-ring' }), el('path', { d: ringArc(r + 21), class: 'dial-ring outer' }));
     svg.append(el('path', { d: arc(0, 1), class: 'dial-track' }));
-    if (p > 0) svg.append(el('path', { d: arc(0, Math.max(p, 0.012)), class: 'dial-fill', stroke: `url(#${id})` }));
-    const [nx, ny] = pt(p, r - 44);
-    svg.append(el('line', { x1: cx, y1: cy, x2: nx.toFixed(2), y2: ny.toFixed(2), class: 'dial-needle' }), el('circle', { cx, cy, r: 6, class: 'dial-hub' }));
+    if (p > 0) svg.append(el('path', { d: arc(0, Math.max(p, 0.012)), class: 'dial-fill', stroke: `url(#${id})`, pathLength: '1' }));
+    const [nx, ny] = pt(0, r - 44);
+    const needle = el('line', { x1: cx, y1: cy, x2: nx.toFixed(2), y2: ny.toFixed(2), class: 'dial-needle' });
+    needle.style.setProperty('--rot', `${(p * 180).toFixed(1)}deg`);
+    svg.append(needle, el('circle', { cx, cy, r: 6, class: 'dial-hub' }));
     return svg;
   }
 
-  function tile(label, ic, onclick, sub, cls, badge) {
+  const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const SPOT = '.tile, .card, .alert-row';
+  const TILT = '.tile, .action, .money-card, .bill-hero';
+  function spot(el, e) {
+    const r = el.getBoundingClientRect();
+    const x = e.clientX - r.left; const y = e.clientY - r.top;
+    el.style.setProperty('--mx', `${x}px`);
+    el.style.setProperty('--my', `${y}px`);
+    if (el.matches(TILT) && !calmMotion()) {
+      const max = el.classList.contains('tile') ? 8 : 4;
+      el.style.setProperty('--ry', `${((x / r.width) - 0.5) * max}deg`);
+      el.style.setProperty('--rx', `${(0.5 - (y / r.height)) * max}deg`);
+      el.classList.add('tilting');
+    }
+  }
+  function unspot(el) {
+    el.classList.remove('lit', 'tilting');
+    el.style.removeProperty('--rx');
+    el.style.removeProperty('--ry');
+  }
+  document.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' && !e.buttons) return;
+    const el = e.target.closest && e.target.closest(SPOT);
+    if (el) spot(el, e);
+  }, { passive: true });
+  document.addEventListener('pointerout', (e) => {
+    const el = e.target.closest && e.target.closest(SPOT);
+    if (el && !el.contains(e.relatedTarget)) unspot(el);
+  }, { passive: true });
+  document.addEventListener('pointerdown', (e) => {
+    const lit = e.target.closest && e.target.closest(SPOT);
+    if (lit) {
+      spot(lit, e);
+      lit.classList.add('lit');
+      const off = () => unspot(lit);
+      lit.addEventListener('pointerup', off, { once: true });
+      lit.addEventListener('pointercancel', off, { once: true });
+    }
+    const hit = e.target.closest && e.target.closest('.btn, .chip, .act, .choice, .item[role=button], button.item, .alert-row, .tile, .tab');
+    if (hit && !calmMotion()) {
+      const r = hit.getBoundingClientRect();
+      const rp = document.createElement('span');
+      rp.className = 'ripple';
+      rp.style.left = `${e.clientX - r.left}px`;
+      rp.style.top = `${e.clientY - r.top}px`;
+      hit.append(rp);
+      rp.addEventListener('animationend', () => rp.remove(), { once: true });
+      setTimeout(() => rp.remove(), 900);
+    }
+    if (hit && navigator.vibrate) { try { navigator.vibrate(8); } catch {} }
+  }, { passive: true });
+
+  function reactor(opts) {
+    const modes = opts.modes.filter(Boolean);
+    let mi = 0;
+    const wrap = h('section', { class: `core ${opts.tone || ''}`, role: modes.length > 1 ? 'button' : null, tabindex: modes.length > 1 ? '0' : null, 'aria-label': modes[0].label });
+    const cv = h('canvas', { class: 'core-canvas', 'aria-hidden': 'true' });
+    const label = h('small', { class: 'core-label' });
+    const value = h('strong', { class: 'core-value amount' });
+    const sub = h('span', { class: 'core-sub' });
+    const dots = modes.length > 1 ? h('div', { class: 'core-dots' }, modes.map(() => h('i'))) : null;
+    wrap.append(cv, h('div', { class: 'core-text' }, label, value, sub));
+    if (dots) wrap.append(dots);
+    let target = modes[0].pct; let shown = 0; let hue = modes[0].hue || 0;
+    const show = (first) => {
+      const m = modes[mi];
+      label.textContent = m.label;
+      value.dataset.to = String(m.value);
+      value.textContent = m.text || money(m.value);
+      if (m.text) delete value.dataset.to;
+      sub.textContent = m.sub || '';
+      target = Math.max(0, Math.min(1, m.pct || 0));
+      hue = m.hue || 0;
+      wrap.setAttribute('aria-label', `${m.label} ${m.text || money(m.value)} ${m.sub || ''}`);
+      if (dots) [...dots.children].forEach((d, i) => d.classList.toggle('on', i === mi));
+      if (!first && !m.text) {
+        const to = Number(m.value) || 0; const t0 = performance.now();
+        const step = (now) => { const k = Math.min(1, (now - t0) / 700); value.textContent = money(Math.round(to * (1 - Math.pow(1 - k, 3)) * 100) / 100); if (k < 1) requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+      }
+    };
+    show(true);
+    if (modes.length > 1) {
+      const next = () => { mi = (mi + 1) % modes.length; wrap.classList.remove('switching'); void wrap.offsetWidth; wrap.classList.add('switching'); show(false); };
+      wrap.addEventListener('click', next);
+      wrap.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); next(); } });
+    }
+    const parts = Array.from({ length: 46 }, () => ({ a: Math.random(), s: 0.0008 + Math.random() * 0.0022, r: Math.random(), z: Math.random() }));
+    let raf = 0; let last = 0; let t = 0; let drag = 0;
+    wrap.addEventListener('pointermove', (e) => { if (e.buttons) drag += e.movementX * 0.004; }, { passive: true });
+    const draw = (now) => {
+      if (!wrap.isConnected) { cancelAnimationFrame(raf); return; }
+      raf = requestAnimationFrame(draw);
+      if (document.hidden || now - last < 30) return;
+      const dt = Math.min(60, now - (last || now)); last = now; t += dt;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const W = cv.clientWidth; const H = cv.clientHeight;
+      if (!W || !H) return;
+      if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+      const g = cv.getContext('2d');
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, W, H);
+      shown += (target - shown) * 0.06;
+      const cx = W / 2; const cy = H / 2; const R = Math.min(W, H) * 0.36;
+      const warm = hue === 1 ? ['#ff8a95', '#ff4d5e'] : hue === 2 ? ['#7af0bd', '#2fcf86'] : ['#ffd66e', '#ff7a2e'];
+      const glow = hue === 1 ? 'rgba(255,93,108,' : hue === 2 ? 'rgba(61,220,151,' : 'rgba(255,159,10,';
+      const core = g.createRadialGradient(cx, cy, 0, cx, cy, R * 1.5);
+      core.addColorStop(0, `${glow}${0.16 + 0.06 * Math.sin(t / 700)})`); core.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = core; g.beginPath(); g.arc(cx, cy, R * 1.5, 0, Math.PI * 2); g.fill();
+      const rot = t / 9000 + drag;
+      g.lineCap = 'round';
+      g.strokeStyle = 'rgba(255,255,255,0.07)'; g.lineWidth = 14; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
+      const a0 = -Math.PI / 2; const a1 = a0 + Math.PI * 2 * Math.max(0.002, shown);
+      const grad = g.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+      grad.addColorStop(0, warm[0]); grad.addColorStop(1, warm[1]);
+      g.save(); g.shadowColor = `${glow}0.9)`; g.shadowBlur = 22; g.strokeStyle = grad; g.lineWidth = 14; g.beginPath(); g.arc(cx, cy, R, a0, a1); g.stroke(); g.restore();
+      g.fillStyle = '#fff'; g.save(); g.shadowColor = `${glow}1)`; g.shadowBlur = 16; g.beginPath(); g.arc(cx + R * Math.cos(a1), cy + R * Math.sin(a1), 5, 0, Math.PI * 2); g.fill(); g.restore();
+      for (let i = 0; i < 72; i++) {
+        const a = rot + (i / 72) * Math.PI * 2; const major = i % 6 === 0;
+        const r1 = R + 20; const r2 = R + (major ? 30 : 25);
+        g.strokeStyle = major ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.1)'; g.lineWidth = major ? 2 : 1;
+        g.beginPath(); g.moveTo(cx + r1 * Math.cos(a), cy + r1 * Math.sin(a)); g.lineTo(cx + r2 * Math.cos(a), cy + r2 * Math.sin(a)); g.stroke();
+      }
+      g.strokeStyle = 'rgba(124,108,255,0.45)'; g.lineWidth = 1.5; g.setLineDash([22, 10, 3, 10]); g.lineDashOffset = -t / 40;
+      g.beginPath(); g.arc(cx, cy, R + 40, -rot * 1.6, -rot * 1.6 + Math.PI * 1.6); g.stroke();
+      g.strokeStyle = 'rgba(57,198,255,0.35)'; g.setLineDash([2, 8]); g.lineDashOffset = t / 30;
+      g.beginPath(); g.arc(cx, cy, R - 22, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+      for (const p of parts) {
+        p.a += p.s * dt * (0.4 + shown);
+        const ang = a0 + (p.a % 1) * Math.PI * 2;
+        const onArc = ((p.a % 1) <= shown);
+        const rr = R + (p.r - 0.5) * 18;
+        const x = cx + rr * Math.cos(ang); const y = cy + rr * Math.sin(ang);
+        g.fillStyle = onArc ? `${glow}${0.5 + p.z * 0.5})` : `rgba(255,255,255,${0.08 + p.z * 0.12})`;
+        g.beginPath(); g.arc(x, y, onArc ? 1.2 + p.z * 1.8 : 0.8 + p.z, 0, Math.PI * 2); g.fill();
+      }
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { shown = target; requestAnimationFrame((n) => { draw(n); cancelAnimationFrame(raf); }); }
+    else raf = requestAnimationFrame(draw);
+    return wrap;
+  }
+
+  function swipeAct(label, fn, tone) {
+    const thumb = h('span', { class: 'sw-thumb', 'aria-hidden': 'true' }, h('span', { class: 'sw-arrow flip' }, '›'));
+    const text = h('span', { class: 'sw-text' }, label);
+    const el = h('button', { type: 'button', class: `swipe action-btn ${tone || ''}`, 'aria-label': label }, h('span', { class: 'sw-fill' }), text, thumb);
+    let x0 = null; let dx = 0; let moved = false; let done = false;
+    const rtl = () => document.documentElement.dir === 'rtl';
+    const max = () => el.clientWidth - thumb.offsetWidth - 8;
+    const set = (v) => { const px = Math.max(0, Math.min(max(), v)); el.style.setProperty('--sw', `${px}px`); el.style.setProperty('--swp', String(px / Math.max(1, max()))); };
+    const fire = () => {
+      if (done) return;
+      done = true; el.classList.add('fired'); set(max());
+      if (navigator.vibrate) { try { navigator.vibrate([12, 40, 18]); } catch {} }
+      setTimeout(() => { fn(); setTimeout(() => { done = false; el.classList.remove('fired'); set(0); }, 600); }, 260);
+    };
+    el.addEventListener('pointerdown', (e) => { if (done) return; x0 = e.clientX; dx = 0; moved = false; el.classList.add('dragging'); try { el.setPointerCapture(e.pointerId); } catch {} });
+    el.addEventListener('pointermove', (e) => { if (x0 === null) return; dx = (e.clientX - x0) * (rtl() ? -1 : 1); if (Math.abs(dx) > 6) moved = true; set(dx); });
+    const end = () => {
+      if (x0 === null) return;
+      x0 = null; el.classList.remove('dragging');
+      if (moved && dx > max() * 0.7) fire(); else set(0);
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', () => { x0 = null; el.classList.remove('dragging'); set(0); });
+    el.addEventListener('click', (e) => { if (moved) { e.preventDefault(); moved = false; return; } fire(); });
+    return el;
+  }
+
+  function waveSvg(state2) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 120 30'); svg.setAttribute('class', `wave ${state2}`); svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(ns, 'path');
+    let d = 'M0 15';
+    if (state2 === 'off') d = 'M0 15 L240 15';
+    else for (let x = 0; x <= 240; x += 4) d += ` L${x} ${(15 + Math.sin((x / 30) * Math.PI * 2) * (state2 === 'maint' ? 5 : 9)).toFixed(2)}`;
+    path.setAttribute('d', d);
+    svg.append(path);
+    return svg;
+  }
+
+  function miniRing(pct) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 36 36'); svg.setAttribute('class', 'mini-ring'); svg.setAttribute('aria-hidden', 'true');
+    const bg = document.createElementNS(ns, 'circle'); bg.setAttribute('cx', '18'); bg.setAttribute('cy', '18'); bg.setAttribute('r', '15'); bg.setAttribute('class', 'mr-bg');
+    const fg = document.createElementNS(ns, 'circle'); fg.setAttribute('cx', '18'); fg.setAttribute('cy', '18'); fg.setAttribute('r', '15'); fg.setAttribute('class', 'mr-fg'); fg.setAttribute('pathLength', '100');
+    fg.style.setProperty('--p', String(Math.round(Math.max(0, Math.min(1, pct)) * 100)));
+    svg.append(bg, fg);
+    return svg;
+  }
+
+  function tile(label, ic, onclick, sub, cls, badge, vis) {
     return h('button', { type: 'button', class: `tile ${cls || ''}`, onclick },
-      h('span', { class: 'tile-ic' }, icon(ic)), h('strong', null, label), sub ? h('small', null, sub) : null, badge ? h('span', { class: 'badge' }, badge) : null);
+      h('span', { class: 'tile-top' }, h('span', { class: 'tile-ic' }, icon(ic)), vis || (badge ? h('span', { class: 'badge' }, badge) : null)),
+      h('strong', null, label), sub ? h('small', null, sub) : null);
   }
 
   async function makeBills(btn, after) {
@@ -2627,9 +2847,12 @@
               h('small', null, [biz.name, `${dateLabel(notice.created_at)} ${timeLabel(notice.created_at)}`, notice.kind ? null : notice.body].filter(Boolean).join(sep())))) : null,
           h('section', { class: `bill-hero ${due > 0 ? '' : 'clear'}` },
             h('small', { class: 'bh-biz' }, biz.name),
-            h('span', { class: 'bh-label' }, due > 0 ? t('youOwe') : t('nothingDue')),
-            due > 0 ? h('div', { class: 'hero-num' }, money(due)) : h('div', { class: 'bh-ok' }, icon('check')),
-            due > 0 ? h('span', { class: 'bh-sub' }, `≈ ${lbp(due, biz.lbp_rate)} ${t('lbpUnit')}`) : null,
+            (() => {
+              const open = mine.filter((b) => Number(b.amount) > Number(b.paid_amount));
+              const tot = open.reduce((a, b) => a + Number(b.amount), 0);
+              const got = open.reduce((a, b) => a + Number(b.paid_amount), 0);
+              return reactor({ tone: due > 0 ? 'bad' : '', modes: [{ label: due > 0 ? t('youOwe') : t('nothingDue'), value: due, sub: due > 0 ? `≈ ${ltr(lbp(due, biz.lbp_rate))} ${t('lbpUnit')}` : '', pct: due > 0 ? (tot > 0 ? (tot - got) / tot : 1) : 1, hue: due > 0 ? 1 : 2 }] });
+            })(),
             oldDue > 0 ? h('div', { class: 'old-row' }, h('span', null, t('includesOld', { amt: ltr(money(oldDue)) }))) : null,
             s.cut_at ? h('div', { class: 'old-row' }, h('strong', null, t('youAreCut'))) : null,
             (() => {
@@ -4060,7 +4283,7 @@
       h('small', { class: 'action-kicker' }, t('todayNext')),
       h('div', { class: 'action-top' }, h('span', { class: 'action-ic' }, icon(ic)),
         h('div', { class: 'grow' }, h('strong', null, title), sub ? h('small', null, sub) : null)),
-      h('button', { type: 'button', class: `btn block ${tone === 'wa' ? 'wa' : 'primary'} action-btn`, onclick: fn }, btn),
+      swipeAct(btn, fn, tone === 'wa' ? 'wa' : tone === 'bad' ? 'bad' : ''),
       cycle);
   }
 
@@ -4511,7 +4734,47 @@
       if (busyNow) pendingReload = true; else location.reload();
     });
     navigator.serviceWorker.register('sw.js').then((reg) => {
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+      let lastCheck = 0;
+      let applying = false;
+      const newer = (a, b) => {
+        const x = String(a).split('.').map(Number); const y = String(b).split('.').map(Number);
+        for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+        return false;
+      };
+      const busyNow = () => document.querySelector('.sheet-wrap') || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+      const hardReload = async () => {
+        try { await Promise.all(['index.html', 'js/config.js', 'js/i18n.js', 'js/app.js', 'js/vault.js', 'js/ocr.js', 'css/app.css'].map((u) => fetch(u, { cache: 'reload' }))); } catch {}
+        try { const keys = await caches.keys(); await Promise.all(keys.filter((k) => !k.startsWith('ishtirak-ocr')).map((k) => caches.delete(k))); } catch {}
+        try { await reg.unregister(); } catch {}
+        location.reload();
+      };
+      const tries = (v) => { try { const o = JSON.parse(sessionStorage.getItem('upd') || '{}'); return o.v === v && Date.now() - o.at < 600000 ? o.n : 0; } catch { return 0; } };
+      const apply = async (v) => {
+        if (applying || tries(v) >= 2) return;
+        if (busyNow()) { pendingReload = true; return; }
+        try { sessionStorage.setItem('upd', JSON.stringify({ v, n: tries(v) + 1, at: Date.now() })); } catch {}
+        applying = true;
+        toast(t('updating', { v }), 'good');
+        try { await reg.update(); } catch {}
+        setTimeout(() => { if (applying) hardReload(); }, 6000);
+      };
+      const check = async (force) => {
+        if (!navigator.onLine || (!force && Date.now() - lastCheck < 60000)) return;
+        lastCheck = Date.now();
+        try {
+          const res = await fetch(`js/config.js?fresh=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) return;
+          const m = (await res.text()).match(/version:\s*'([\d.]+)'/);
+          if (m && newer(m[1], cfg.version)) apply(m[1]);
+        } catch {}
+      };
+      const resume = () => { if (!document.hidden) { reg.update().catch(() => {}); check(); } };
+      document.addEventListener('visibilitychange', resume);
+      window.addEventListener('pageshow', resume);
+      window.addEventListener('focus', resume);
+      window.addEventListener('online', () => check(true));
+      setInterval(() => check(true), 5 * 60000);
+      setTimeout(() => check(true), 3000);
     }).catch(() => {});
   }
 
