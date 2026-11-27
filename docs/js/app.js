@@ -120,6 +120,8 @@
     gauge: 'M4 17a8 8 0 1 1 16 0M12 17l4.5-5.5',
     sun: 'M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4',
     moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z',
+    back: 'M15 5 8 12l7 7',
+    fwd: 'M9 5l7 7-7 7',
     qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 20h2M20 14v2'
   };
 
@@ -370,14 +372,14 @@
   function monthSwitch(onChange) {
     const step = (by) => () => { state.month = shiftMonth(state.month, by); onChange(); };
     return h('div', { class: 'month' },
-      h('button', { type: 'button', class: 'icon-btn flip', onclick: step(-1), 'aria-label': t('prevMonth') }, '‹'),
+      h('button', { type: 'button', class: 'icon-btn flip', onclick: step(-1), 'aria-label': t('prevMonth') }, icon('back')),
       h('strong', null, monthLabel(monthDate(state.month))),
-      h('button', { type: 'button', class: 'icon-btn flip', onclick: step(1), 'aria-label': t('nextMonth') }, '›'));
+      h('button', { type: 'button', class: 'icon-btn flip', onclick: step(1), 'aria-label': t('nextMonth') }, icon('fwd')));
   }
 
   function head(title, right, back) {
     return h('div', { class: 'head' },
-      back ? h('button', { type: 'button', class: 'icon-btn flip', onclick: () => go(back), 'aria-label': t('back') }, '‹') : null,
+      back ? h('button', { type: 'button', class: 'icon-btn flip', onclick: () => go(back), 'aria-label': t('back') }, icon('back')) : null,
       h('h1', null, title), h('div', { class: 'head-right' }, right || null));
   }
 
@@ -1644,7 +1646,7 @@
         h('button', { type: 'button', class: 'mstep-row', onclick: x.open, 'aria-label': `${i + 1}. ${x.title}` },
           h('span', { class: 'mstep-n' }, x.done ? icon('check') : String(i + 1)),
           h('span', { class: 'mstep-txt' }, h('strong', null, x.title), h('small', null, x.sub)),
-          now ? null : h('span', { class: 'chev flip' }, '›')),
+          now ? null : h('span', { class: 'chev flip' }, icon('fwd'))),
         now ? h('button', { type: 'button', class: `btn block mstep-btn ${x.wa ? 'wa' : 'primary'} action-btn`, onclick: x.open }, icon(x.wa ? 'chat' : x.ic), x.btn) : null);
     };
 
@@ -1700,7 +1702,7 @@
     return h('button', { type: 'button', class: 'alert-row', onclick },
       h('span', { class: `row-ic ${tone}` }, icon(ic)),
       h('div', { class: 'grow' }, h('strong', null, title), sub ? h('small', null, sub) : null),
-      h('span', { class: 'chev flip' }, '›'));
+      h('span', { class: 'chev flip' }, icon('fwd')));
   }
 
   document.addEventListener('pointerdown', (e) => {
@@ -4671,7 +4673,7 @@
     return h(onclick ? 'button' : 'div', { class: 'item', type: onclick ? 'button' : null, onclick },
       h('span', { class: 'row-ic' }, icon(ic)),
       h('div', { class: 'grow' }, h('strong', null, label), value ? h('small', { class: 'muted' }, value) : null),
-      onclick ? h('span', { class: 'chev flip' }, '›') : null);
+      onclick ? h('span', { class: 'chev flip' }, icon('fwd')) : null);
   }
 
   function viewMore() {
