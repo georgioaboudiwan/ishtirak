@@ -53,6 +53,8 @@
     if (m) { state.cinvite = { token: m[1], ck: m[2] }; return; }
     m = hash.match(/^#\/b\/([A-Z0-9]{8})$/);
     if (m) { state.join = m[1]; return; }
+    m = hash.match(/^#\/m\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/);
+    if (m) { state.scanId = m[1]; history.replaceState(null, '', location.pathname + location.search); return; }
     if (hash.includes('error=')) history.replaceState(null, '', location.pathname + location.search);
   }
 
@@ -117,7 +119,8 @@
     cash: 'M3 7h18v10H3zM12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM6.5 10v4M17.5 10v4',
     gauge: 'M4 17a8 8 0 1 1 16 0M12 17l4.5-5.5',
     sun: 'M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4',
-    moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z'
+    moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z',
+    qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 20h2M20 14v2'
   };
 
   function icon(name, cls) {
@@ -495,6 +498,12 @@
     route();
   }
 
+  window.addEventListener('hashchange', () => {
+    if (!/^#\/m\//.test(location.hash)) return;
+    parseEntryHash();
+    if (state.scanId) route();
+  });
+
   window.addEventListener('popstate', (e) => {
     if (closeSheets()) { history.pushState({ r: state.route }, ''); return; }
     state.route = (e.state && e.state.r) || defaultRoute();
@@ -522,6 +531,7 @@
       if (!navigator.onLine && state.route !== 'readings') return viewOffline();
       if ($app.dataset.route !== state.route || !$app.querySelector('.head')) render(head(pageTitle(state.route)), h('div', { class: 'skeleton' }), h('div', { class: 'skeleton short' }));
       await views[state.route]();
+      if (state.scanId && (state.mode === 'owner' || state.mode === 'collector')) { const id = state.scanId; state.scanId = null; openScanned(id); }
     } catch (e) {
       if (isNetErr(e) && state.user && state.mode) return viewOffline();
       fail(e);
@@ -1668,8 +1678,12 @@
         h('div', { class: 'money-stats' },
           h('button', { type: 'button', class: 'mstat', onclick: () => { state.billFilter = 'unpaid'; go('bills'); } }, h('small', null, t('coLeft')), h('strong', { class: 'amount bad' }, money(billed - paid)), h('span', null, t('coPeople', { n: unpaidPeople }))),
           h('button', { type: 'button', class: 'mstat', onclick: () => { state.billFilter = 'paid'; go('bills'); } }, h('small', null, t('coPaidPeople')), h('strong', { class: 'amount ok' }, `${bills.data.length - unpaid.length}/${bills.data.length}`), h('span', null, t('coOfBills'))))) : null,
+      h('nav', { class: 'quick', 'aria-label': t('quickActions') },
+        [['qr', t('qaScan'), scanAndOpen], ['camera', t('qaReadings'), () => go('readings')], ['plus', t('qaAdd'), () => personForm(null, viewHome)], ['bills', t('qaReports'), () => go('reports')]]
+          .map(([ic, label, fn]) => h('button', { type: 'button', class: 'qa', onclick: fn }, h('span', { class: 'qa-ic' }, icon(ic)), h('small', null, label)))),
       h('section', { class: 'card month-steps' },
         h('div', { class: 'ms-head' }, h('h3', null, t('msTitle', { month: monthLabel(m) })), h('span', { class: 'ms-count' }, t('msCount', { n: steps.filter((x) => x.done).length }))),
+        h('div', { class: 'ms-track', 'aria-hidden': 'true' }, steps.map((x, i) => h('i', { class: x.done ? 'done' : i === cur ? 'now' : '' }))),
         h('p', { class: 'muted small' }, cur < 0 ? t('todayDoneSub') : t('msHint')),
         steps.map(stepRow)),
       alerts.length ? h('h3', { class: 'section-title' }, t('needsYou')) : null,
@@ -1901,7 +1915,8 @@
     const again = () => viewPeople();
     render(
       head(`${t('tabPeople')} (${people.filter((p) => p.status !== 'pending').length})`,
-        h('button', { type: 'button', class: 'btn primary small add-btn', onclick: () => personForm(null, again) }, icon('plus'), t('add'))),
+        [h('button', { type: 'button', class: 'icon-btn scan-btn', 'aria-label': t('qrScan'), onclick: scanAndOpen }, icon('qr')),
+          h('button', { type: 'button', class: 'btn primary small add-btn', onclick: () => personForm(null, again) }, icon('plus'), t('add'))]),
       h('p', { class: 'page-sub' }, t('pgPeople')),
       h('div', { class: 'grid2 add-more' },
         h('button', { type: 'button', class: 'btn ghost', onclick: importSheet }, icon('bills'), t('importTitle')),
@@ -1956,6 +1971,9 @@
       h('div', { class: 'grid2' },
         h('button', { type: 'button', class: 'btn ghost', onclick: () => { close(); statementSheet(p); } }, icon('bills'), t('statement')),
         h('button', { type: 'button', class: 'btn ghost', onclick: () => { close(); personForm(p, () => viewPeople()); } }, t('edit'))),
+      h('div', { class: 'grid2' },
+        h('button', { type: 'button', class: 'btn ghost', onclick: () => { close(); meterSheet(p).catch(fail); } }, icon('gauge'), t('usage')),
+        h('button', { type: 'button', class: 'btn ghost', onclick: () => qrSheet(p).catch(fail) }, icon('qr'), t('qrCode'))),
       h('div', { class: 'grid2' },
         h('button', { type: 'button', class: 'btn ghost', onclick: async () => {
           if (!(await confirmBox(t('resetConfirm'), t('resetAccess')))) return;
@@ -2413,7 +2431,7 @@
       const s = $app.querySelector('input[name=q]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
     }).catch(fail), 250); });
     const again = () => viewCollect(filter).catch(fail);
-    render(head(state.business.name, h('button', { type: 'button', class: 'icon-btn', onclick: again, 'aria-label': t('refresh') }, '↻')),
+    render(head(state.business.name, [h('button', { type: 'button', class: 'icon-btn scan-btn', 'aria-label': t('qrScan'), onclick: scanAndOpen }, icon('qr')), h('button', { type: 'button', class: 'icon-btn', onclick: again, 'aria-label': t('refresh') }, '↻')]),
       h('section', { class: 'hero-card' }, h('small', null, t('toCollect')), h('div', { class: 'hero-num' }, money(total)),
         h('div', { class: 'row between' }, h('span', null, t('unpaidCount', { n: state.openBills.length })), h('span', null, state.role.name))),
       state.openBills.length ? h('button', { type: 'button', class: 'btn primary block action-btn', onclick: () => go('round') }, icon('people'), t('roundStart')) : null,
@@ -4083,6 +4101,285 @@
       h('div', { class: 'row between' }, h('span', null, t('nextEstimate')), h('strong', { class: 'amount' }, `≈ ${money(est)}`)));
   }
 
+  const vendorLoads = {};
+  function loadVendor(src, name) {
+    if (window[name]) return Promise.resolve(window[name]);
+    if (!vendorLoads[src]) vendorLoads[src] = new Promise((resolve, reject) => {
+      const el = document.createElement('script');
+      el.src = src;
+      el.onload = () => (window[name] ? resolve(window[name]) : reject(new Error('load ' + src)));
+      el.onerror = () => { delete vendorLoads[src]; reject(new Error('load ' + src)); };
+      document.head.append(el);
+    });
+    return vendorLoads[src];
+  }
+
+  function subQrText(p) { return `${cfg.publicUrl}#/m/${p.id}`; }
+
+  async function qrMatrix(text) {
+    const make = await loadVendor('vendor/qr/qrcode.js', 'qrcode');
+    const q = make(0, 'M');
+    q.addData(text);
+    q.make();
+    const n = q.getModuleCount();
+    const rows = [];
+    for (let r = 0; r < n; r++) { const row = []; for (let c = 0; c < n; c++) row.push(q.isDark(r, c)); rows.push(row); }
+    return rows;
+  }
+
+  function qrSvg(rows) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const n = rows.length; const q = 4;
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${n + q * 2} ${n + q * 2}`);
+    svg.setAttribute('class', 'qr-svg');
+    svg.setAttribute('shape-rendering', 'crispEdges');
+    const bg = document.createElementNS(ns, 'rect');
+    bg.setAttribute('width', String(n + q * 2)); bg.setAttribute('height', String(n + q * 2)); bg.setAttribute('fill', '#fff');
+    const path = document.createElementNS(ns, 'path');
+    let d = '';
+    rows.forEach((row, r) => row.forEach((on, c) => { if (on) d += `M${c + q} ${r + q}h1v1h-1z`; }));
+    path.setAttribute('d', d); path.setAttribute('fill', '#0b1230');
+    svg.append(bg, path);
+    return svg;
+  }
+
+  function placeLine(p) {
+    return [p.info.building, p.info.floor && `${t('floor')} ${p.info.floor}`, p.info.meter && `#${p.info.meter}`].filter(Boolean).join(sep());
+  }
+
+  function drawSticker(ctx, x, y, w, hh, p, rows) {
+    const rtl = state.lang === 'ar';
+    ctx.save();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(x, y, w, hh);
+    ctx.setLineDash([10, 8]); ctx.strokeStyle = '#c3cad8'; ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1, y + 1, w - 2, hh - 2);
+    ctx.setLineDash([]);
+    const band = 54;
+    ctx.fillStyle = '#2346d8';
+    ctx.fillRect(x + 14, y + 14, w - 28, band);
+    ctx.fillStyle = '#ffd166';
+    ctx.font = '700 26px "IBM Plex Sans Arabic", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.direction = rtl ? 'rtl' : 'ltr';
+    const fit = (txt, max) => { let s2 = String(txt || ''); while (s2.length > 1 && ctx.measureText(s2).width > max) s2 = s2.slice(0, -2) + '…'; return s2; };
+    ctx.fillText(fit(`⚡ ${state.business.name}`, w - 60), x + w / 2, y + 14 + band / 2 + 1);
+    const n = rows.length + 8;
+    const size = Math.min(w - 50, hh - band - 150);
+    const cell = Math.floor(size / n);
+    const qx = Math.round(x + (w - cell * n) / 2); const qy = y + band + 30;
+    ctx.fillStyle = '#0b1230';
+    rows.forEach((row, r) => row.forEach((on, c) => { if (on) ctx.fillRect(qx + (c + 4) * cell, qy + (r + 4) * cell, cell, cell); }));
+    let ty = qy + cell * n + 24;
+    ctx.fillStyle = '#0f1620';
+    ctx.font = '700 30px "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillText(fit(p.title, w - 40), x + w / 2, ty);
+    ty += 36;
+    ctx.fillStyle = '#5d6877';
+    ctx.font = '400 22px "IBM Plex Sans Arabic", sans-serif';
+    const pl = placeLine(p);
+    if (pl) { ctx.fillText(fit(pl, w - 40), x + w / 2, ty); ty += 32; }
+    ctx.fillStyle = '#2649c9';
+    ctx.font = '500 20px "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillText(fit(t('stickerScan'), w - 40), x + w / 2, ty);
+    ctx.restore();
+  }
+
+  async function stickersPdf(list) {
+    if (!list.length) return toast(t('noPeopleYet'), 'bad');
+    try { await document.fonts.load('700 20px "IBM Plex Sans Arabic"'); await document.fonts.load('400 20px "IBM Plex Sans Arabic"'); } catch {}
+    const W = 1240; const H = 1754; const cols = 3; const rowsN = 3; const m = 40;
+    const cw = (W - m * 2) / cols; const ch = (H - m * 2) / rowsN;
+    const pages = [];
+    for (let i = 0; i < list.length; i += cols * rowsN) {
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+      const chunk = list.slice(i, i + cols * rowsN);
+      for (let j = 0; j < chunk.length; j++) {
+        const col = j % cols; const row = Math.floor(j / cols);
+        const cx = state.lang === 'ar' ? m + (cols - 1 - col) * cw : m + col * cw;
+        drawSticker(ctx, cx + 8, m + row * ch + 8, cw - 16, ch - 16, chunk[j], await qrMatrix(subQrText(chunk[j])));
+      }
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
+      pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), w: W, h: H });
+    }
+    const name = list.length === 1 ? `ishtirak-qr-${slug(list[0].title)}.pdf` : `ishtirak-qr-stickers.pdf`;
+    await shareFile(name, makePdfPages(pages, 595, 842), 'application/pdf');
+  }
+
+  function slug(s2) { return String(s2 || 'sub').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'sub'; }
+
+  async function qrSheet(p) {
+    const rows = await qrMatrix(subQrText(p));
+    const btn = h('button', { type: 'button', class: 'btn primary block' }, icon('bills'), t('qrPrint'));
+    btn.addEventListener('click', async () => { busy(btn, true); try { await stickersPdf([p]); } catch (e) { fail(e); } finally { busy(btn, false); } });
+    sheet(t('qrCode'), h('div', { class: 'stack' },
+      h('div', { class: 'qr-card' }, qrSvg(rows), h('strong', null, p.title), placeLine(p) ? h('small', null, placeLine(p)) : null),
+      h('p', { class: 'muted' }, t('qrSheetHint')),
+      btn));
+  }
+
+  async function stickersFor(list, btn) {
+    if (btn) busy(btn, true);
+    toast(t('qrGenerating'));
+    try { await stickersPdf(list.filter((p) => p.status !== 'pending').sort(byPlace)); } catch (e) { fail(e); } finally { if (btn) busy(btn, false); }
+  }
+
+  function scanQR() {
+    return new Promise((resolve) => {
+      let stream = null; let done = false; let timer = null; let detector = null; let decode = null;
+      const video = h('video', { class: 'scan-video', playsinline: '', autoplay: '' });
+      video.muted = true;
+      const frame = h('div', { class: 'scan-frame qr' });
+      const status = h('p', { class: 'scan-status qr' }, t('qrHint'));
+      const pick = h('button', { type: 'button', class: 'scan-side' }, t('scanPick'));
+      const stopCam = () => { clearTimeout(timer); if (stream) stream.getTracks().forEach((tr) => tr.stop()); stream = null; };
+      const onKey = (e) => { if (e.key === 'Escape') finish(null); };
+      const wrap = h('div', { class: 'scan', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('qrScan') },
+        video, frame,
+        h('div', { class: 'scan-top' }, h('button', { type: 'button', class: 'scan-icon', 'aria-label': t('cancel'), onclick: () => finish(null) }, '×'), h('strong', null, t('qrScan')), h('span', { class: 'scan-icon ghost' })),
+        status,
+        h('div', { class: 'scan-bar' }, pick, h('span', { class: 'scan-side' })));
+      function finish(v) {
+        if (done) return;
+        done = true;
+        stopCam();
+        wrap.remove();
+        document.removeEventListener('keydown', onKey);
+        resolve(v);
+      }
+      const readFrom = async (src, w, hh) => {
+        if (detector) {
+          try { const r = await detector.detect(src); if (r && r[0] && r[0].rawValue) return r[0].rawValue; } catch {}
+        }
+        if (!decode) return null;
+        const scale = Math.min(1, 800 / Math.max(w, hh));
+        const c = document.createElement('canvas');
+        c.width = Math.round(w * scale); c.height = Math.round(hh * scale);
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(src, 0, 0, c.width, c.height);
+        const img = ctx.getImageData(0, 0, c.width, c.height);
+        const r = decode(img.data, c.width, c.height, { inversionAttempts: 'dontInvert' });
+        return r ? r.data : null;
+      };
+      const tick = async () => {
+        if (done) return;
+        if (video.readyState >= 2 && video.videoWidth) {
+          const text = await readFrom(video, video.videoWidth, video.videoHeight);
+          if (text && !done) { if (navigator.vibrate) { try { navigator.vibrate(30); } catch {} } return finish(text); }
+        }
+        timer = setTimeout(tick, 180);
+      };
+      pick.addEventListener('click', async () => {
+        const f = await pickPhoto();
+        if (!f || done) return;
+        try {
+          const img = await imageFromFile(f);
+          const text = await readFrom(img, img.width, img.height);
+          if (text) finish(text); else status.textContent = t('qrNone');
+        } catch (e) { fail(e); }
+      });
+      document.addEventListener('keydown', onKey);
+      document.body.append(wrap);
+      (async () => {
+        if ('BarcodeDetector' in window) {
+          try { const f = await window.BarcodeDetector.getSupportedFormats(); if (f.includes('qr_code')) detector = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch {}
+        }
+        try { decode = await loadVendor('vendor/qr/jsqr.js', 'jsQR'); } catch (e) { if (!detector) { status.textContent = t('qrNone'); logError(e, 'qr'); } }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { status.textContent = t('scanNoCamera'); return; }
+        try {
+          const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+          if (done) { st.getTracks().forEach((tr) => tr.stop()); return; }
+          stream = st;
+          video.srcObject = st;
+          video.play().catch(() => {});
+          tick();
+        } catch { status.textContent = t('scanNoCamera'); }
+      })();
+    });
+  }
+
+  async function scanAndOpen() {
+    const text = await scanQR();
+    if (!text) return;
+    const m = String(text).match(/#\/m\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/);
+    if (!m) return toast(t('qrBad'), 'bad');
+    openScanned(m[1]);
+  }
+
+  async function openScanned(id) {
+    try {
+      const people = await loadPeople();
+      const p = people.find((x) => x.id === id && x.status !== 'pending');
+      if (!p) return toast(t('qrNotFound'), 'bad');
+      await meterSheet(p);
+    } catch (e) { fail(e); }
+  }
+
+  async function meterSheet(p) {
+    const owner = state.mode === 'owner';
+    const m = monthDate(state.month);
+    const [billsRes, rdRes] = await Promise.all([
+      sb.from('bills').select(`*, payments(${PAY})`).eq('subscriber_id', p.id).order('month', { ascending: false }).limit(12),
+      owner && p.billing_type === 'metered' ? sb.from('readings').select('id, month, value').eq('subscriber_id', p.id).lte('month', m).order('month', { ascending: false }).limit(2) : Promise.resolve({ data: [] })
+    ]);
+    if (billsRes.error) throw billsRes.error;
+    if (rdRes.error) throw rdRes.error;
+    const bills = billsRes.data || [];
+    const cur = rdRes.data.find((r) => r.month === m);
+    const prevRow = rdRes.data.find((r) => r.month !== m);
+    const prev = prevRow ? Number(prevRow.value) : Number(p.initial_reading) || 0;
+    const owedNow = bills.reduce((a, b) => a + Math.max(0, Number(b.amount) - Number(b.paid_amount)), 0);
+    const last = bills.find((b) => b.kwh !== null && b.kwh !== undefined);
+    let close = () => {};
+    const reopen = () => { close(); meterSheet(p).catch(fail); };
+    let readBox = null;
+    if (owner && p.billing_type === 'metered') {
+      const inp = input('reading', { type: 'number', step: '0.1', min: '0', inputmode: 'decimal', value: cur ? Number(cur.value) : '', placeholder: String(prev), class: 'reading-input' });
+      const diff = h('small', { class: 'muted' }, `${t('prev')}: ${prev}`);
+      inp.addEventListener('input', () => {
+        const v = num(inp.value);
+        diff.textContent = inp.value === '' ? `${t('prev')}: ${prev}` : v < prev ? t('lowerThanPrev') : `+${(v - prev).toFixed(1)} ${t('kwh')}`;
+        diff.className = inp.value !== '' && v < prev ? 'bad' : 'muted';
+      });
+      const cam = h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('scanTake') }, icon('camera'));
+      cam.addEventListener('click', async () => {
+        const res = await scanMeter(p.title, { prev, use: last ? Number(last.kwh) : 0 });
+        if (res && res.value !== null) { inp.value = res.value; inp.dispatchEvent(new Event('input')); }
+      });
+      const save = h('button', { type: 'button', class: 'btn primary block' }, t('saveReading'));
+      save.addEventListener('click', async () => {
+        const v = num(inp.value);
+        if (inp.value === '' || !(v >= 0)) return toast(t('enterReading'), 'bad');
+        if (v < prev && !(await confirmBox(t('lowerThanPrev'), t('save')))) return;
+        busy(save, true);
+        try { await pushReadings(m, { [p.id]: Math.round(v * 100) / 100 }); toast(t('readingSaved'), 'good'); reopen(); } catch (e) { fail(e); } finally { busy(save, false); }
+      });
+      readBox = h('section', { class: 'card stack' },
+        h('div', { class: 'row between' }, h('h3', null, t('meterReadingNow', { month: monthLabel(m) })), cur ? h('span', { class: 'pill paid' }, `✓ ${t('done')}`) : null),
+        h('div', { class: 'row read-row' }, inp, cam), diff, save);
+    }
+    const chart = usageChart(bills);
+    const meterNow = p.billing_type === 'metered' && owner ? (cur ? Number(cur.value) : prev) : null;
+    close = sheet(p.title, h('div', { class: 'stack' },
+      h('div', { class: 'wallet meter-hero' },
+        h('span', { class: 'wallet-label' }, [placeLine(p), `${p.amps}A${sep()}${typeLabel(p.billing_type)}`].filter(Boolean).join(sep())),
+        h('strong', { class: 'wallet-total amount' }, last ? `${Number(last.kwh)} ${t('kwh')}` : meterNow !== null ? String(meterNow) : money(owedNow)),
+        h('span', { class: 'wallet-sub' }, last ? `${t('lastUse')}${sep()}${monthLabel(last.month)}` : meterNow !== null ? t('meterNow') : t('totalOwed')),
+        owedNow > 0 && last ? h('span', { class: 'wallet-owe' }, `${t('totalOwed')}: ${ltr(money(owedNow))}`) : null),
+      readBox,
+      chart || h('p', { class: 'muted small' }, t('noHistory')),
+      bills.length ? h('h3', { class: 'section-title' }, t('recentBills')) : null,
+      bills.length ? h('section', { class: 'card flush' }, bills.slice(0, 3).map((b) => billRow(b, reopen))) : null,
+      owner ? h('div', { class: 'grid2' },
+        h('button', { type: 'button', class: 'btn ghost', onclick: () => { close(); statementSheet(p); } }, icon('bills'), t('statement')),
+        h('button', { type: 'button', class: 'btn ghost', onclick: () => { close(); personSheet(p); } }, t('details'))) : null,
+      h('button', { type: 'button', class: 'btn ghost block', onclick: () => { close(); scanAndOpen(); } }, icon('qr'), t('qrScanNext'))));
+  }
+
   function claimSheet(s, b, after) {
     const left = Math.round((Number(b.amount) - Number(b.paid_amount)) * 100) / 100;
     const amount = input('amount', { type: 'number', step: '0.01', min: '0', inputmode: 'decimal', value: left.toFixed(2) });
@@ -4151,28 +4448,39 @@
   }
 
   function makePdf(jpeg, w, hgt) {
+    return makePdfPages([{ jpeg, w, h: hgt }], 420);
+  }
+
+  function makePdfPages(pages, pageW, pageH) {
     const enc = new TextEncoder();
-    const W = 420; const H = Math.round((hgt / w) * W);
     const parts = []; const offsets = []; let len = 0;
     const push = (x) => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
     const obj = (n, body) => { offsets[n] = len; push(`${n} 0 obj\n${body}\nendobj\n`); };
+    const total = 2 + pages.length * 3;
     push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
     obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
-    obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-    obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
-    offsets[4] = len;
-    push(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${hgt} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
-    push(jpeg);
-    push('\nendstream\nendobj\n');
-    const content = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
-    obj(5, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+    obj(2, `<< /Type /Pages /Kids [${pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] /Count ${pages.length} >>`);
+    pages.forEach((pg, i) => {
+      const n = 3 + i * 3;
+      const W = pageW; const H = pageH || Math.round((pg.h / pg.w) * W);
+      obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 ${n + 1} 0 R >> >> /Contents ${n + 2} 0 R >>`);
+      offsets[n + 1] = len;
+      push(`${n + 1} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pg.w} /Height ${pg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.jpeg.length} >>\nstream\n`);
+      push(pg.jpeg);
+      push('\nendstream\nendobj\n');
+      const content = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
+      obj(n + 2, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+    });
     const xref = len;
-    push(`xref\n0 6\n0000000000 65535 f \n${[1, 2, 3, 4, 5].map((n) => `${String(offsets[n]).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+    const rows = [];
+    for (let n = 1; n <= total; n++) rows.push(`${String(offsets[n]).padStart(10, '0')} 00000 n \n`);
+    push(`xref\n0 ${total + 1}\n0000000000 65535 f \n${rows.join('')}trailer\n<< /Size ${total + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
     const out = new Uint8Array(len);
     let o = 0;
     for (const p of parts) { out.set(p, o); o += p.length; }
     return out;
   }
+
 
   async function receiptImage(bizName, title, lines) {
     try { await document.fonts.load('700 20px "IBM Plex Sans Arabic"'); await document.fonts.load('400 20px "IBM Plex Sans Arabic"'); } catch {}
@@ -4381,6 +4689,7 @@
           tariffSheet(cur.data, () => {});
         }, 'tag'),
         menuRow(t('tabNotices'), t('noticesShort'), () => go('notices'), 'power'),
+        menuRow(t('qrStickers'), t('qrStickersShort'), async () => stickersFor(await loadPeople()), 'qr'),
         menuRow(t('reminders'), reminderLabel(biz.reminder_days ?? 7), reminderSheet, 'bell'),
         menuRow(t('costsTitle'), t('costsShort'), () => go('costs'), 'wrench'));
       group(t('grpTeam'),

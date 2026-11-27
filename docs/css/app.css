@@ -853,3 +853,26 @@ html.light .avatar { background: hsl(var(--hue) 70% 92%); color: hsl(var(--hue) 
 .btn.wa { background: var(--amber); color: var(--amber-ink); box-shadow: 0 6px 16px color-mix(in srgb, var(--amber) 30%, transparent); }
 .btn.wa:active { background: var(--amber-press); }
 .act.wa { background: var(--amber); color: var(--amber-ink); }
+.quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.qa { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 4px 0; border: 0; background: none; color: var(--ink); font: inherit; }
+.qa-ic { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; background: var(--panel); color: var(--amber); box-shadow: var(--shadow); transition: transform .15s var(--ease); }
+.qa:first-child .qa-ic { background: var(--amber); color: var(--amber-ink); box-shadow: 0 8px 18px color-mix(in srgb, var(--amber) 32%, transparent); }
+.qa:active .qa-ic { transform: scale(.93); }
+.qa-ic .ic { width: 25px; height: 25px; }
+.qa small { font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.ms-track { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 6px 0 2px; }
+.ms-track i { height: 6px; border-radius: 99px; background: var(--sunk); }
+.ms-track i.done { background: var(--good); }
+.ms-track i.now { background: var(--amber); }
+.head-right .scan-btn .ic { width: 22px; height: 22px; }
+.qr-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 18px; border-radius: var(--r-lg); background: #fff; color: #0f1620; box-shadow: var(--shadow); text-align: center; }
+.qr-svg { width: min(64vw, 260px); height: auto; }
+.qr-card small { color: #5d6877; }
+.scan-frame.qr { top: 44%; width: min(68vw, 300px); aspect-ratio: 1; border-radius: 26px; }
+.scan-status.qr { top: calc(44% + min(68vw, 300px) / 2 + 22px); }
+.scan-icon.ghost { background: none; }
+.meter-hero .wallet-label { line-height: 1.45; }
+.wallet-owe { margin-top: 10px; align-self: flex-start; padding: 5px 12px; border-radius: 99px; background: rgb(255 255 255 / .12); color: #ffd7d2; font-size: 14px; font-weight: 600; }
+.read-row { gap: 10px; align-items: center; }
+.read-row .reading-input { flex: 1; min-width: 0; font-size: 22px; }
+.read-row .icon-btn { width: 50px; height: 50px; flex: none; }
