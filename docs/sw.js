@@ -1,7 +1,7 @@
-const VERSION = '3.1.0';
+const VERSION = '4.0.0';
 const CACHE = `ishtirak-${VERSION}`;
 const OCR = 'ishtirak-ocr-5.1.1';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/config.js', 'js/theme.js', 'js/i18n.js', 'js/vault.js', 'js/ocr.js', 'js/app.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icons/icon-192.png', 'fonts/plex-latin-400.woff2', 'fonts/plex-latin-500.woff2', 'fonts/plex-latin-700.woff2', 'fonts/plex-arabic-400.woff2', 'fonts/plex-arabic-500.woff2', 'fonts/plex-arabic-700.woff2', 'fonts/grotesk-500.woff2', 'fonts/grotesk-700.woff2'];
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/config.js', 'js/theme.js', 'js/i18n.js', 'js/vault.js', 'js/ocr.js', 'js/app.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icons/icon-192.png', 'fonts/plex-latin-400.woff2', 'fonts/plex-latin-500.woff2', 'fonts/plex-latin-700.woff2', 'fonts/plex-arabic-400.woff2', 'fonts/plex-arabic-500.woff2', 'fonts/plex-arabic-700.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

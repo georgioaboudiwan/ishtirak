@@ -1,10 +1,10 @@
 {
   "name": "ishtirak",
-  "version": "3.1.0",
+  "version": "4.0.0",
   "private": true,
   "scripts": {
     "serve": "npx --yes http-server docs -p 8080 -c-1",
-    "assets": "npx capacitor-assets generate --android --ios --iconBackgroundColor '#121a24' --iconBackgroundColorDark '#121a24' --splashBackgroundColor '#121a24' --splashBackgroundColorDark '#0e131a'",
+    "assets": "npx capacitor-assets generate --android --ios --iconBackgroundColor '#0a1656' --iconBackgroundColorDark '#0a1656' --splashBackgroundColor '#0a1656' --splashBackgroundColorDark '#070a12'",
     "sync": "npx cap sync",
     "android": "npx cap sync android && npx cap open android",
     "ios": "npx cap sync ios && npx cap open ios",

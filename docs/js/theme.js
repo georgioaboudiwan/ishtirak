@@ -8,7 +8,7 @@
     root.classList.toggle('light', light);
     root.style.colorScheme = light ? 'light' : 'dark';
     const meta = document.querySelector('meta[name=theme-color]');
-    if (meta) meta.setAttribute('content', light ? '#f3f5fa' : '#07090e');
+    if (meta) meta.setAttribute('content', light ? '#f2f4fa' : '#070a12');
   };
   apply();
   if (mq) { if (mq.addEventListener) mq.addEventListener('change', apply); else if (mq.addListener) mq.addListener(apply); }
