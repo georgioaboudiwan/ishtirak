@@ -1,5 +1,5 @@
 window.APP_CONFIG = Object.freeze({
-  version: '4.1.1',
+  version: '4.1.2',
   supabaseUrl: 'https://cpqtthvtljbhawhjllbz.supabase.co',
   supabaseKey: 'sb_publishable_FrXwvH49Noed1mLFikuWOw_-NQ2owmM',
   publicUrl: 'https://georgioaboudiwan.github.io/ishtirak/',

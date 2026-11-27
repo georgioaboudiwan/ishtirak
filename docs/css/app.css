@@ -879,3 +879,5 @@ html.light .avatar { background: hsl(var(--hue) 70% 92%); color: hsl(var(--hue) 
 .chev { display: inline-grid; place-items: center; }
 .chev .ic { width: 20px; height: 20px; stroke-width: 2.2; }
 .icon-btn .ic { width: 20px; height: 20px; }
+.head:has(.month) .head-right { flex-basis: 100%; }
+.month strong { min-width: 9.6em; text-align: center; }
