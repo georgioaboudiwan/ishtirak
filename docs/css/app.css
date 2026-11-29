@@ -888,6 +888,12 @@ html.light .avatar { background: hsl(var(--hue) 70% 92%); color: hsl(var(--hue) 
 .icon-btn .ic { width: 20px; height: 20px; }
 .head:has(.month) .head-right { flex-basis: 100%; }
 .month strong { min-width: 9.6em; text-align: center; }
+.role-pick .choice-check:empty { background: none; border: 2px solid var(--line-strong); }
+.by-line { color: var(--amber-text); font-size: 13px; font-weight: 600; }
+.salary-card h3 { margin: 0; }
+.sal-row { gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.sal-row .row { gap: 8px; align-items: center; }
+.reading-input:disabled { opacity: .55; background: var(--sunk); }
 
 /* ===== 4.2 Energy identity: graphite + electric amber, current-wave hero ===== */
 :root {
