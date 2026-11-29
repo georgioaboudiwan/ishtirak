@@ -103,7 +103,7 @@ declare
   v_prev numeric(12,2);
   v_kwh numeric(12,2);
   v_amount numeric(12,2);
-  v_fixed numeric(12,2);
+  v_fixed numeric;
   v_existing public.bills%rowtype;
   v_day int; v_start date; v_end date; v_from date; v_to date; v_svc date; v_full int; v_days int; v_f numeric;
   created int := 0; updated int := 0; missing int := 0; locked int := 0; invalid int := 0; outside int := 0;
