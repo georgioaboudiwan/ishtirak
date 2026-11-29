@@ -463,6 +463,7 @@
         qaCard('plus', t('qkAdd'), t('qkAddSub'), () => { close(); personForm(null, () => route()); }),
         qaCard('wrench', t('qkExp'), t('qkExpSub'), () => { close(); go('costs'); })),
       h('div', { class: 'card flush' },
+        qaRow('qr', t('qrScan'), () => { close(); scanAndOpen(); }),
         qaRow('power', t('qkNotice'), () => { close(); go('notices'); }),
         qaRow('check', t('matchTitle'), () => { close(); matchSheet(); }))));
   }
