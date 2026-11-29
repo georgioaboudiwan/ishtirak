@@ -415,7 +415,7 @@
 
   $langs.forEach((b) => b.addEventListener('click', switchLang));
 
-  const ownerTabs = [['home', 'tabHome', 'home'], ['people', 'tabPeople', 'people'], ['bills', 'tabBills', 'bills'], ['more', 'tabMore', 'more']];
+  const ownerTabs = [['home', 'tabToday', 'home'], ['bills', 'tabBilling', 'bills'], ['fab'], ['people', 'tabPeople', 'people'], ['more', 'tabMore', 'more']];
   const subTabs = [['mybills', 'tabBills', 'bills'], ['subnotices', 'tabNotices', 'bell'], ['more', 'tabMore', 'more']];
   const collectorTabs = [['collect', 'tabCollect', 'bills'], ['today', 'tabToday', 'check'], ['more', 'tabMore', 'more']];
   const parents = { readings: 'home', notices: 'more', invite: 'more', collectors: 'more', reports: 'more', round: 'bills', late: 'home', costs: 'more', logs: 'more', sites: 'more' };
@@ -427,20 +427,47 @@
   function drawNav(show) {
     const list = show === false || !state.user ? null : state.mode === 'owner' && state.bk ? ownerTabs : state.mode === 'collector' ? collectorTabs : state.mode === 'subscriber' ? subTabs : null;
     document.body.classList.toggle('has-nav', !!list);
+    const hasFab = !!list && list.some((x) => x[0] === 'fab');
+    document.body.classList.toggle('nav-fab', hasFab);
     navList = list || [];
     if (!list) { $dock.replaceChildren(); $side.replaceChildren(); return; }
     const active = (state.mode === 'collector' && state.route === 'round' ? 'collect' : parents[state.route]) || state.route;
-    const make = () => list.map(([r, k, ic]) => h('button', {
-      type: 'button', class: active === r ? 'tab on' : 'tab', onclick: () => go(r), 'aria-current': active === r ? 'page' : null
-    }, icon(ic), h('span', null, t(k))));
+    const btn = ([r, k, ic]) => (r === 'fab'
+      ? h('button', { type: 'button', class: 'tab fab', onclick: quickAdd, 'aria-label': t('qkTitle') }, icon('plus'))
+      : h('button', { type: 'button', class: active === r ? 'tab on' : 'tab', onclick: () => go(r), 'aria-current': active === r ? 'page' : null }, icon(ic), h('span', null, t(k))));
+    const tabsOnly = list.filter((x) => x[0] !== 'fab');
     $dock.style.setProperty('--n', String(list.length));
-    $dock.replaceChildren($lens, ...make());
-    $side.replaceChildren(...make());
+    $dock.replaceChildren(...(hasFab ? [] : [$lens]), ...list.map(btn));
+    $side.replaceChildren(...tabsOnly.map(btn));
+    if (hasFab) return;
     const idx = list.findIndex(([r]) => r === active);
     requestAnimationFrame(() => {
       $lens.style.opacity = idx < 0 ? '0' : '1';
       if (idx >= 0) $lens.style.transform = `translateX(${(state.lang === 'ar' ? -idx : idx) * 100}%)`;
     });
+  }
+
+  function quickAdd() {
+    const close = sheet(t('qkTitle'), h('div', { class: 'stack' },
+      h('div', { class: 'qa-grid' },
+        qaCard('cash', t('qkPay'), t('qkPaySub'), () => { close(); go('round'); }, true),
+        qaCard('camera', t('qkRead'), t('qkReadSub'), () => { close(); go('readings'); }),
+        qaCard('plus', t('qkAdd'), t('qkAddSub'), () => { close(); personForm(null, () => route()); }),
+        qaCard('wrench', t('qkExp'), t('qkExpSub'), () => { close(); go('costs'); })),
+      h('div', { class: 'card flush' },
+        qaRow('power', t('qkNotice'), () => { close(); go('notices'); }),
+        qaRow('check', t('matchTitle'), () => { close(); matchSheet(); }))));
+  }
+
+  function qaCard(ic, title, sub, onclick, pri) {
+    return h('button', { type: 'button', class: `qa-big ${pri ? 'pri' : ''}`, onclick },
+      icon(ic), h('span', { class: 'qa-bt' }, h('strong', null, title), h('small', null, sub)));
+  }
+
+  function qaRow(ic, title, onclick) {
+    return h('button', { type: 'button', class: 'item', onclick },
+      h('span', { class: 'row-ic' }, icon(ic)), h('span', { class: 'grow' }, h('strong', null, title)),
+      h('span', { class: 'chev flip' }, icon('fwd')));
   }
 
   let drag = null;
@@ -458,7 +485,7 @@
   }
 
   $dock.addEventListener('pointerdown', (e) => {
-    if (!navList.length || window.innerWidth >= 900 || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (!navList.length || window.innerWidth >= 900 || document.body.classList.contains('nav-fab') || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const r = $dock.getBoundingClientRect();
     drag = { id: e.pointerId, x0: e.clientX, left: r.left + 6, w: (r.width - 12) / navList.length, n: navList.length, moved: false, pos: 0 };
   });
