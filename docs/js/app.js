@@ -418,7 +418,7 @@
   const ownerTabs = [['home', 'tabHome', 'home'], ['people', 'tabPeople', 'people'], ['bills', 'tabBills', 'bills'], ['more', 'tabMore', 'more']];
   const subTabs = [['mybills', 'tabBills', 'bills'], ['subnotices', 'tabNotices', 'bell'], ['more', 'tabMore', 'more']];
   const collectorTabs = [['collect', 'tabCollect', 'bills'], ['today', 'tabToday', 'check'], ['more', 'tabMore', 'more']];
-  const parents = { readings: 'home', notices: 'more', invite: 'more', collectors: 'more', reports: 'more', round: 'bills', late: 'home', costs: 'more', logs: 'more', sites: 'more' };
+  const parents = { readings: 'home', notices: 'more', invite: 'more', collectors: 'more', reports: 'more', round: 'bills', late: 'home', costs: 'more', logs: 'more', sites: 'more', admin: 'more' };
   const PAY = 'id, bill_id, amount, method, note, paid_at, collector_id, lbp_amount, lbp_rate';
 
   const $lens = h('span', { class: 'lens', 'aria-hidden': 'true' });
@@ -527,10 +527,10 @@
       applyMode();
       if (state.mode === 'owner' && !state.bk) { drawNav(false); if (!(await ensureKeys())) return; }
       const views = state.mode === 'owner'
-        ? { home: viewHome, people: viewPeople, bills: viewBills, more: viewMore, readings: viewReadings, notices: viewNotices, invite: viewInviteAll, collectors: viewCollectors, reports: viewReports, round: viewRound, late: viewLate, costs: viewCosts, logs: viewLogs, sites: viewSites }
+        ? { home: viewHome, people: viewPeople, bills: viewBills, more: viewMore, readings: viewReadings, notices: viewNotices, invite: viewInviteAll, collectors: viewCollectors, reports: viewReports, round: viewRound, late: viewLate, costs: viewCosts, logs: viewLogs, sites: viewSites, admin: viewAdmin }
         : state.mode === 'collector'
-          ? { collect: viewCollect, today: viewToday, more: viewMore, round: viewRound, logs: viewLogs }
-          : { mybills: viewMyBills, subnotices: viewSubNotices, more: viewMore, logs: viewLogs };
+          ? { collect: viewCollect, today: viewToday, more: viewMore, round: viewRound, logs: viewLogs, admin: viewAdmin }
+          : { mybills: viewMyBills, subnotices: viewSubNotices, more: viewMore, logs: viewLogs, admin: viewAdmin };
       if (!views[state.route]) state.route = defaultRoute();
       drawNav();
       if (!navigator.onLine && state.route !== 'readings') return viewOffline();
@@ -548,7 +548,7 @@
     const titles = {
       home: name, collect: name, people: t('tabPeople'), bills: t('tabBills'), mybills: t('tabBills'), more: t('tabMore'),
       readings: t('stepReadings'), notices: t('tabNotices'), subnotices: t('tabNotices'), invite: t('inviteAll'), collectors: t('collectors'),
-      reports: t('reports'), round: t('round'), late: t('lateTitle'), costs: t('costsTitle'), sites: t('sitesTitle'), logs: t('appLogs'), today: t('tabToday')
+      reports: t('reports'), round: t('round'), late: t('lateTitle'), costs: t('costsTitle'), sites: t('sitesTitle'), logs: t('appLogs'), admin: t('adminTitle'), today: t('tabToday')
     };
     return titles[r] || t('app');
   }
@@ -5116,6 +5116,32 @@
     setTimeout(() => text.focus(), 250);
   }
 
+  async function viewAdmin() {
+    if (!state.isAdmin) { state.route = defaultRoute(); return route(); }
+    const { data, error } = await sb.rpc('admin_stats');
+    if (error) throw error;
+    if (!data) { state.route = defaultRoute(); return route(); }
+    const again = () => viewAdmin().catch(fail);
+    const stat = (label, value, cls) => h('div', { class: 'item static' }, h('div', { class: 'grow' }, h('span', null, label)), h('strong', { class: `amount ${cls || ''}` }, value));
+    const when = (d) => (d ? new Date(d).toLocaleDateString(loc(), { day: 'numeric', month: 'short' }) : '—');
+    const gens = data.generators || [];
+    render(head(t('adminTitle'), h('button', { type: 'button', class: 'icon-btn', onclick: again, 'aria-label': t('refresh') }, '↻'), 'more'),
+      h('p', { class: 'muted' }, t('adminBody')),
+      h('section', { class: 'card flush' },
+        stat(t('admOwners'), String(data.owners)),
+        stat(t('admSubs'), `${data.active_subs} / ${data.subscribers}`),
+        stat(t('admCollectors'), String(data.collectors)),
+        stat(t('admBills'), `${data.bills_month} / ${data.bills}`),
+        stat(t('admPayments'), `${data.payments_30d}${sep()}${money(data.collected_30d)}`, 'ok'),
+        stat(t('admErrors'), String(data.errors_24h), data.errors_24h > 0 ? 'bad' : '')),
+      h('h3', { class: 'section-title' }, t('admGenerators')),
+      gens.length ? h('section', { class: 'card flush' }, gens.map((g) => h('div', { class: 'item static' },
+        h('div', { class: 'grow' }, h('strong', null, g.name || '—'),
+          h('small', { class: 'muted' }, [g.area, t('admSubsN', { n: g.subs }), t('admBillsN', { n: g.bills }), when(g.last)].filter(Boolean).join(sep()))),
+        h('strong', { class: 'amount ok' }, money(g.collected)))))
+        : empty(t('admNoGens')));
+  }
+
   async function viewLogs(level) {
     if (!state.isAdmin) { state.route = defaultRoute(); return route(); }
     level = level || 'all';
@@ -5200,6 +5226,7 @@
       }, 'hash') : null);
     group(t('grpHelp'),
       menuRow(t('reportProblem'), t('reportShort'), reportSheet, 'chat'),
+      state.isAdmin ? menuRow(t('adminTitle'), t('adminShort'), () => go('admin'), 'grid') : null,
       state.isAdmin ? menuRow(t('appLogs'), t('appLogsShort'), () => go('logs'), 'bills') : null,
       menuRow(t('security'), t('securityShort'), null, 'lock'));
     parts.push(h('button', { type: 'button', class: 'btn danger ghost block', onclick: async () => {
