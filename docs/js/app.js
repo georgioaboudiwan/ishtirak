@@ -1790,28 +1790,44 @@
 
     const genState = noticeKind === 'off' ? 'off' : noticeKind === 'maint' ? 'maint' : 'on';
 
+    const paidCount = bills.data.filter((b) => Number(b.paid_amount) >= Number(b.amount) - 0.004).length;
+    const partialCount = bills.data.filter((b) => Number(b.paid_amount) > 0.004 && Number(b.paid_amount) < Number(b.amount) - 0.004).length;
+    const unpaidCount = Math.max(0, bills.data.length - paidCount - partialCount);
+    const pct = billed > 0 ? Math.round((paid / billed) * 100) : 0;
+    const dieselWarn = upkeep.find((u) => u.kind === 'diesel');
+    const stepNow = cur >= 0 ? steps[cur] : null;
+    const tileBtn = (onclick, dot, label, value, sub) => h('button', { type: 'button', class: 'card tile-btn', onclick },
+      h('span', { class: 'tb-lb' }, h('i', { class: 'tb-dot', style: `background:${dot}` }), label),
+      h('strong', { class: 'amount tb-v' }, value),
+      h('small', { class: 'muted tb-s' }, sub));
     render(
       head(biz.name, monthSwitch(viewHome)),
-      bills.data.length ? h('section', { class: 'money-card' },
-        walletCard(t('mnCollected'), paid, t('mnOf', { total: ltr(money(billed)) }), '', progressBar(billed > 0 ? paid / billed : 0)),
-        h('div', { class: 'money-stats' },
-          h('button', { type: 'button', class: 'mstat', onclick: () => { state.billFilter = 'unpaid'; go('bills'); } }, h('small', null, t('coLeft')), h('strong', { class: 'amount bad' }, money(billed - paid)), h('span', null, t('coPeople', { n: unpaidPeople }))),
-          h('button', { type: 'button', class: 'mstat', onclick: () => { state.billFilter = 'paid'; go('bills'); } }, h('small', null, t('coPaidPeople')), h('strong', { class: 'amount ok' }, `${bills.data.length - unpaid.length}/${bills.data.length}`), h('span', null, t('coOfBills'))))) : null,
-      h('nav', { class: 'quick', 'aria-label': t('quickActions') },
-        [['qr', t('qaScan'), scanAndOpen], ['camera', t('qaReadings'), () => go('readings')], ['plus', t('qaAdd'), () => personForm(null, viewHome)], ['bills', t('qaReports'), () => go('reports')]]
-          .map(([ic, label, fn]) => h('button', { type: 'button', class: 'qa', onclick: fn }, h('span', { class: 'qa-ic' }, icon(ic)), h('small', null, label)))),
-      h('section', { class: 'card month-steps' },
-        h('div', { class: 'ms-head' }, h('h3', null, t('msTitle', { month: monthLabel(m) })), h('span', { class: 'ms-count' }, t('msCount', { n: steps.filter((x) => x.done).length }))),
-        h('div', { class: 'ms-track', 'aria-hidden': 'true' }, steps.map((x, i) => h('i', { class: x.done ? 'done' : i === cur ? 'now' : '' }))),
-        h('p', { class: 'muted small' }, cur < 0 ? t('todayDoneSub') : t('msHint')),
-        steps.map(stepRow)),
-      alerts.length ? h('h3', { class: 'section-title' }, t('needsYou')) : null,
+      h('button', { type: 'button', class: 'wallet home-money', onclick: () => { state.billFilter = 'unpaid'; go('bills'); } },
+        h('span', { class: 'hm-top' }, h('span', { class: 'wallet-label' }, t('mnCollected')),
+          bills.data.length ? h('span', { class: 'amount hm-pct' }, `${pct}%`) : null),
+        h('span', { class: 'hm-row' }, h('strong', { class: 'wallet-total amount' }, money(paid)),
+          bills.data.length ? h('span', { class: 'wallet-sub' }, t('mnOf', { total: ltr(money(billed)) })) : null),
+        bills.data.length ? h('span', { class: 'hm-split', role: 'img', 'aria-label': `${paidCount}/${partialCount}/${unpaidCount}` },
+          paidCount ? h('i', { style: `flex:${paidCount};background:var(--good)` }) : null,
+          partialCount ? h('i', { style: `flex:${partialCount};background:var(--amber)` }) : null,
+          unpaidCount ? h('i', { class: 'seg-rest', style: `flex:${unpaidCount}` }) : null)
+          : h('span', { class: 'wallet-sub' }, t('stBillsTodo')),
+        bills.data.length ? h('span', { class: 'hm-legend wallet-sub' },
+          h('span', null, h('b', { class: 'amount' }, String(paidCount)), ' ', t('coPaidShort')),
+          partialCount ? h('span', null, h('b', { class: 'amount' }, String(partialCount)), ' ', t('coPartialShort')) : null,
+          h('span', null, h('b', { class: 'amount' }, String(unpaidCount)), ' ', t('coUnpaidShort'))) : null),
+      h('div', { class: 'home-tiles' },
+        tileBtn(() => { state.billFilter = 'unpaid'; go('bills'); }, 'var(--bad)', t('coLeft'), money(billed - paid), t('coPeople', { n: unpaidPeople })),
+        tileBtn(() => go('readings'), 'var(--amber)', t('cyReadings'), metered.length ? `${readCount}/${metered.length}` : '—', readingsDone ? t('stReadAllDone') : t('tileReadLeft', { n: missingPeople.length })),
+        tileBtn(() => powerSheet(hd.notice, again), genState === 'off' ? 'var(--bad)' : genState === 'maint' ? 'var(--warn)' : 'var(--good)', t('pwTitle'), genState === 'off' ? t('genOff') : genState === 'maint' ? t('genMaint') : (load.cap ? `${Math.round(load.pct * 100)}%` : t('genOn')), load.cap ? ltr(`${load.used} / ${load.cap} A`) : t('genTapToPost')),
+        tileBtn(() => go('costs'), dieselWarn ? 'var(--warn)' : 'var(--good)', t('tileUpkeep'), dieselWarn ? dieselWarn.title : t('tileCostsProfit'), dieselWarn ? dieselWarn.sub : t('tileCostsSub'))),
+      stepNow ? h('button', { type: 'button', class: 'card next-step', onclick: stepNow.open },
+        h('span', { class: 'row-ic amber' }, icon(stepNow.ic)),
+        h('span', { class: 'grow ns-tx' }, h('small', { class: 'ns-k' }, t('nextStepN', { i: cur + 1, n: steps.length })), h('strong', null, stepNow.title), h('small', { class: 'muted' }, stepNow.sub)),
+        h('span', { class: 'amount ns-go' }, stepNow.btn))
+        : h('div', { class: 'card done-row' }, h('span', { class: 'row-ic ok' }, icon('check')), h('strong', null, t('todayDoneSub'))),
+      alerts.length ? h('div', { class: 'sec-row' }, h('h3', { class: 'section-title' }, t('needsYou')), h('span', { class: 'badge' }, alerts.length)) : null,
       alerts.length ? h('div', { class: 'stack' }, alerts) : null,
-      h('button', { type: 'button', class: `gen-row card ${genState}`, onclick: () => powerSheet(hd.notice, again) },
-        h('span', { class: `row-ic ${genState === 'off' ? 'bad' : genState === 'maint' ? 'warn' : 'ok'}` }, icon('power')),
-        h('span', { class: 'grow' }, h('strong', null, t('pwTitle')), h('small', null, noticeKind ? powerText(noticeKind, hd.notice.meta).replace(/[.。]$/, '') : t('genHint'))),
-        h('span', { class: `gen-dot ${genState}` }),
-        h('span', { class: 'link small' }, t('genChange'))),
       h('span', { hidden: true }, genBtn));
   }
 
