@@ -37,7 +37,7 @@
     user: null, pw: null, business: null, bk: null, priv: null,
     subs: [], mode: null, route: 'home', month: currentMonth(),
     invite: null, join: null, people: [],
-    cinvite: null, roles: [], role: null, ownBusiness: null, collectors: [], openBills: [], sent: {}, billFilter: null
+    cinvite: null, roles: [], role: null, ownBusiness: null, ownBusinesses: [], collectors: [], openBills: [], sent: {}, billFilter: null
   };
 
   let holdBoot = false;
@@ -122,7 +122,9 @@
     moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z',
     back: 'M15 5 8 12l7 7',
     fwd: 'M9 5l7 7-7 7',
-    qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 20h2M20 14v2'
+    qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 20h2M20 14v2',
+    grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+    wallet: 'M4 7h15a1 1 0 0 1 1 1v11H4zM4 7V6a2 2 0 0 1 2-2h10v3M16 13.5h.01'
   };
 
   function icon(name, cls) {
@@ -415,7 +417,7 @@
   const ownerTabs = [['home', 'tabHome', 'home'], ['people', 'tabPeople', 'people'], ['bills', 'tabBills', 'bills'], ['more', 'tabMore', 'more']];
   const subTabs = [['mybills', 'tabBills', 'bills'], ['subnotices', 'tabNotices', 'bell'], ['more', 'tabMore', 'more']];
   const collectorTabs = [['collect', 'tabCollect', 'bills'], ['today', 'tabToday', 'check'], ['more', 'tabMore', 'more']];
-  const parents = { readings: 'home', notices: 'more', invite: 'more', collectors: 'more', reports: 'more', round: 'bills', late: 'home', costs: 'more', logs: 'more' };
+  const parents = { readings: 'home', notices: 'more', invite: 'more', collectors: 'more', reports: 'more', round: 'bills', late: 'home', costs: 'more', logs: 'more', sites: 'more' };
   const PAY = 'id, bill_id, amount, method, note, paid_at, collector_id, lbp_amount, lbp_rate';
 
   const $lens = h('span', { class: 'lens', 'aria-hidden': 'true' });
@@ -524,7 +526,7 @@
       applyMode();
       if (state.mode === 'owner' && !state.bk) { drawNav(false); if (!(await ensureKeys())) return; }
       const views = state.mode === 'owner'
-        ? { home: viewHome, people: viewPeople, bills: viewBills, more: viewMore, readings: viewReadings, notices: viewNotices, invite: viewInviteAll, collectors: viewCollectors, reports: viewReports, round: viewRound, late: viewLate, costs: viewCosts, logs: viewLogs }
+        ? { home: viewHome, people: viewPeople, bills: viewBills, more: viewMore, readings: viewReadings, notices: viewNotices, invite: viewInviteAll, collectors: viewCollectors, reports: viewReports, round: viewRound, late: viewLate, costs: viewCosts, logs: viewLogs, sites: viewSites }
         : state.mode === 'collector'
           ? { collect: viewCollect, today: viewToday, more: viewMore, round: viewRound, logs: viewLogs }
           : { mybills: viewMyBills, subnotices: viewSubNotices, more: viewMore, logs: viewLogs };
@@ -545,7 +547,7 @@
     const titles = {
       home: name, collect: name, people: t('tabPeople'), bills: t('tabBills'), mybills: t('tabBills'), more: t('tabMore'),
       readings: t('stepReadings'), notices: t('tabNotices'), subnotices: t('tabNotices'), invite: t('inviteAll'), collectors: t('collectors'),
-      reports: t('reports'), round: t('round'), late: t('lateTitle'), costs: t('costsTitle'), logs: t('appLogs'), today: t('tabToday')
+      reports: t('reports'), round: t('round'), late: t('lateTitle'), costs: t('costsTitle'), sites: t('sitesTitle'), logs: t('appLogs'), today: t('tabToday')
     };
     return titles[r] || t('app');
   }
@@ -565,7 +567,10 @@
       if (!navigator.onLine) throw new Error('Failed to fetch');
       const ctx = await sb.rpc('app_context');
       if (ctx.error) throw ctx.error;
-      biz = { data: ctx.data.business || null };
+      const list = ctx.data.businesses || (ctx.data.business ? [ctx.data.business] : []);
+      const pick = store.get(`obiz:${uid}`);
+      state.ownBusinesses = list;
+      biz = { data: list.find((x) => x.id === pick) || list[0] || null };
       subs = { data: ctx.data.subscriptions || [] };
       roles = { data: ctx.data.roles || [] };
       state.isAdmin = ctx.data.admin === true;
@@ -574,6 +579,7 @@
       const cached = isNetErr(e) ? store.get(`ctx:${uid}`) : null;
       if (!cached) throw e;
       biz = { data: JSON.parse(cached) }; subs = { data: [] }; roles = { data: [] };
+      if (!state.ownBusinesses.some((x) => x.id === biz.data.id)) state.ownBusinesses = [biz.data];
     }
     state.ownBusiness = biz.data;
     state.subs = subs.data || [];
@@ -609,6 +615,22 @@
     }
     if (state.role) { state.bk = null; state.role = null; }
     state.business = state.ownBusiness;
+  }
+
+  function setOwnBiz(data) {
+    const i = state.ownBusinesses.findIndex((x) => x.id === data.id);
+    if (i >= 0) state.ownBusinesses[i] = data; else state.ownBusinesses.push(data);
+    if (!state.ownBusiness || state.ownBusiness.id === data.id) state.ownBusiness = data;
+    if (state.business && state.business.id === data.id) state.business = data;
+    if (state.ownBusiness && state.ownBusiness.id === data.id) store.set(`ctx:${state.user.id}`, JSON.stringify(data));
+  }
+
+  function switchBusiness(b, r) {
+    if (!b) return;
+    store.set(`obiz:${state.user.id}`, b.id);
+    store.set(`ctx:${state.user.id}`, JSON.stringify(b));
+    Object.assign(state, { ownBusiness: b, business: b, mode: 'owner', bk: null, priv: null, people: [], collectors: [], openBills: [], payClaims: [], readClaims: [], sent: {} });
+    go(r || 'home');
   }
 
   function isNetErr(e) {
@@ -852,6 +874,84 @@
         pw ? field(t('newPassword'), pw, t('pwHint')) : null,
         btn,
         h('div', { class: 'row between' }, resend, h('button', { type: 'button', class: 'link', onclick: () => viewAuth('signin') }, t('back')))));
+  }
+
+  function addBusinessSheet() {
+    const cur = state.ownBusiness || {};
+    const save = h('button', { type: 'submit', class: 'btn primary block' }, t('create'));
+    const close = sheet(t('addSite'), h('form', { class: 'stack', novalidate: true, onsubmit: async (e) => {
+      e.preventDefault();
+      const d = formData(e.target);
+      const rate = num(d.lbp_rate);
+      if (!clean(d.name, 120)) return toast(t('nameRequired'), 'bad');
+      if (state.ownBusinesses.some((x) => x.name.trim().toLowerCase() === clean(d.name, 120).toLowerCase())) return toast(t('siteNameTaken'), 'bad');
+      if (!validPhone(d.phone)) return toast(t('phoneRequired'), 'bad');
+      if (!(rate > 0)) return toast(t('required'), 'bad');
+      busy(save, true);
+      try {
+        const row = { name: clean(d.name, 120), phone: clean(d.phone, 30), area: clean(d.area, 120) || null, lbp_rate: rate };
+        if (cur.band) row.band = cur.band;
+        const { data, error } = await sb.from('businesses').insert(row).select().single();
+        if (error) {
+          if (/too_many_requests/.test(error.message || '')) return toast(t('siteLimit'), 'bad');
+          throw error;
+        }
+        state.ownBusinesses.push(data);
+        close(); toast(t('siteAdded', { name: data.name }), 'good');
+        switchBusiness(data);
+      } catch (err) { fail(err); } finally { busy(save, false); }
+    } },
+      h('p', { class: 'muted' }, t('addSiteBody')),
+      field(t('businessName'), input('name', { required: true, maxlength: 120, placeholder: t('siteNameHint') })),
+      field(t('phone'), input('phone', { type: 'tel', required: true, maxlength: 30, inputmode: 'tel', value: cur.phone || '' })),
+      field(t('area'), input('area', { maxlength: 120 })),
+      field(t('lbpRate'), input('lbp_rate', { type: 'number', step: '1', min: '1', value: cur.lbp_rate || '89500', inputmode: 'decimal' })),
+      save));
+  }
+
+  async function viewSites() {
+    const m = monthDate(state.month);
+    const again = () => viewSites().catch(fail);
+    const { data, error } = await sb.rpc('owner_overview', { p_month: m });
+    if (error) throw error;
+    const rows = data || [];
+    const sum = (f) => rows.reduce((a, x) => a + Number(x[f] || 0), 0);
+    const collected = sum('collected'); const costs = sum('costs'); const billed = sum('billed');
+    const stat = (label, value, cls) => h('div', { class: 'item static' }, h('div', { class: 'grow' }, h('span', null, label)), h('strong', { class: `amount ${cls || ''}` }, value));
+    const pct = (a, b) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '—');
+    const card = (x) => {
+      const here = state.ownBusiness && x.id === state.ownBusiness.id;
+      const profit = Number(x.collected) - Number(x.costs);
+      const cap = Number(x.capacity_amps) || 0;
+      const todo = Number(x.claims) + Number(x.requests);
+      return h('section', { class: 'card flush' },
+        h('h3', { class: 'card-title' }, x.name, here ? h('span', { class: 'badge' }, t('siteHere')) : todo ? h('span', { class: 'badge' }, todo) : null),
+        x.area ? h('p', { class: 'muted small pad' }, x.area) : null,
+        stat(t('siteSubs'), cap ? `${x.subs}${sep()}${x.amps}/${cap} A (${pct(Number(x.amps), cap)})` : `${x.subs}${sep()}${x.amps} A`, cap && Number(x.amps) > cap ? 'bad' : ''),
+        stat(t('collectedOf'), `${money(x.collected)} / ${money(x.billed)} (${pct(Number(x.collected), Number(x.billed))})`, 'ok'),
+        Number(x.open_total) > 0 ? stat(t('siteUnpaid', { n: x.open_count }), money(x.open_total), 'bad') : null,
+        stat(t('costsTotal'), money(x.costs)),
+        Number(x.liters) > 0 && Number(x.kwh) > 0 ? stat(t('kwhPerLiter'), (Number(x.kwh) / Number(x.liters)).toFixed(1)) : null,
+        stat(t('profitShort'), money(profit), profit >= 0 ? 'ok' : 'bad'),
+        todo ? h('p', { class: 'warn-text small pad' }, t('siteTodo', { c: x.claims, r: x.requests })) : null,
+        h('div', { class: 'pad' }, here
+          ? h('button', { type: 'button', class: 'btn ghost block', onclick: () => go('home') }, t('siteOpen'))
+          : h('button', { type: 'button', class: 'btn primary block', onclick: () => switchBusiness(state.ownBusinesses.find((b) => b.id === x.id) || x) }, t('siteSwitch'))));
+    };
+    render(head(t('sitesTitle'), monthSwitch(again), 'more'),
+      h('div', { class: 'cols' },
+        h('div', { class: 'stack' },
+          rows.length > 1 ? h('section', { class: `hero-card ${collected - costs >= 0 ? 'clear' : ''}` },
+            h('small', null, t('sitesProfit', { n: rows.length })),
+            h('div', { class: 'hero-num' }, money(collected - costs)),
+            h('div', { class: 'row between' }, h('span', null, t('collectedOf')), h('strong', { class: 'amount' }, `${money(collected)} / ${money(billed)}`))) : null,
+          rows.length > 1 ? h('section', { class: 'card flush' },
+            stat(t('costsTotal'), money(costs), costs > 0 ? 'bad' : ''),
+            stat(t('siteUnpaidAll'), money(sum('open_total')), sum('open_total') > 0 ? 'bad' : ''),
+            stat(t('siteSubs'), `${sum('subs')}${sep()}${sum('amps')} A`)) : null,
+          h('button', { type: 'button', class: 'btn primary block', onclick: addBusinessSheet }, icon('plus'), t('addSite')),
+          rows.length < 2 ? h('p', { class: 'muted small' }, t('sitesOneHint')) : null),
+        h('div', { class: 'stack' }, rows.map(card))));
   }
 
   function viewCreateBusiness() {
@@ -1151,6 +1251,9 @@
         lbp: lbp(b.amount, biz.lbp_rate), paid: money(b.paid_amount), rem: money(owed(b))
       }),
       old > 0 ? t('billMsgOld', { old: money(old), all: money(old + owed(b)) }) : '',
+      owed(b) > 0 && (biz.pay_whish || biz.pay_omt) ? t('billMsgPay', {
+        nums: [biz.pay_whish ? `Whish ${ltr(biz.pay_whish)}` : null, biz.pay_omt ? `OMT ${ltr(biz.pay_omt)}` : null].filter(Boolean).join(' / '),
+        code: payCode(b.id) }) : '',
       p.sk && p.invite_code ? inviteUrl(p) : ''
     ].filter(Boolean).join('\n');
   }
@@ -1655,7 +1758,8 @@
       requestCards(reqs, again),
       state.payClaims.length ? h('section', { class: 'card flush', id: 'claims-card' },
         h('h3', { class: 'card-title' }, t('claimsTitle'), h('span', { class: 'badge' }, state.payClaims.length)),
-        state.payClaims.map((c) => payClaimRow(c, again))) : null,
+        state.payClaims.map((c) => payClaimRow(c, again)),
+        h('div', { class: 'pad' }, h('button', { type: 'button', class: 'btn ghost block', onclick: matchSheet }, icon('check'), t('matchTitle')))) : null,
       state.readClaims.length ? h('section', { class: 'card flush', id: 'rclaims-card' },
         h('h3', { class: 'card-title' }, t('readClaimsTitle'), h('span', { class: 'badge' }, state.readClaims.length)),
         state.readClaims.map((c) => readClaimRow(c, again))) : null,
@@ -2847,7 +2951,7 @@
       try {
         const { data, error } = await sb.from('businesses').update({ reminder_days: v }).eq('id', biz.id).select().single();
         if (error) throw error;
-        state.ownBusiness = data; state.business = data; close(); toast(t('saved'), 'good'); viewMore();
+        setOwnBiz(data); close(); toast(t('saved'), 'good'); viewMore();
       } catch (err) { fail(err); } finally { busy(save, false); }
     } }, h('p', { class: 'muted' }, t('remindersBody')), seg, h('small', { class: 'muted' }, t('remindersHint')), save));
   }
@@ -3961,7 +4065,7 @@
             h('div', { class: 'chips wrap' }, [7, 10, 15, 20, 30, 45].map((n) => h('button', { type: 'button', class: Number(biz.oil_days || 15) === n ? 'chip on' : 'chip', onclick: async () => {
               const { data, error } = await sb.from('businesses').update({ oil_days: n }).eq('id', biz.id).select().single();
               if (error) return fail(error);
-              state.business = state.ownBusiness = data;
+              setOwnBiz(data);
               toast(t('saved'), 'good'); again();
             } }, t('daysN', { n })))))),
         h('div', { class: 'stack' },
@@ -4004,6 +4108,240 @@
                   } });
                 } }, t('delete'))))))
             : empty(t('noCosts')))));
+  }
+
+  const CODE_ABC = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  function payCode(id) {
+    let n = BigInt(`0x${String(id).replace(/-/g, '').slice(0, 12)}`);
+    let out = '';
+    for (let i = 0; i < 6; i++) { out = CODE_ABC[Number(n % 32n)] + out; n /= 32n; }
+    return `ISH-${out}`;
+  }
+
+  function nsn(v) {
+    let d = digits(v);
+    if (d.startsWith('00')) d = d.slice(2);
+    if (d.startsWith('961')) d = d.slice(3);
+    if (d.startsWith('0')) d = d.slice(1);
+    return d;
+  }
+
+  function validPayNo(v) { return /^\+?[0-9 ]{6,20}$/.test(v); }
+
+  function payNumbersSheet() {
+    const biz = state.business;
+    const save = h('button', { type: 'submit', class: 'btn primary block' }, t('save'));
+    const close = sheet(t('payNumbers'), h('form', { class: 'stack', novalidate: true, onsubmit: async (e) => {
+      e.preventDefault();
+      const d = formData(e.target);
+      const w = clean(d.pay_whish, 20); const o = clean(d.pay_omt, 20);
+      if ((w && !validPayNo(w)) || (o && !validPayNo(o))) return toast(t('phoneRequired'), 'bad');
+      busy(save, true);
+      try {
+        const { data, error } = await sb.from('businesses').update({ pay_whish: w || null, pay_omt: o || null }).eq('id', biz.id).select().single();
+        if (error) throw error;
+        setOwnBiz(data); close(); toast(t('saved'), 'good'); viewMore();
+      } catch (err) { fail(err); } finally { busy(save, false); }
+    } },
+      h('p', { class: 'muted' }, t('payNumbersBody')),
+      field('Whish', input('pay_whish', { type: 'tel', maxlength: 20, inputmode: 'tel', value: biz.pay_whish || '', placeholder: '03 123 456' })),
+      field('OMT Pay', input('pay_omt', { type: 'tel', maxlength: 20, inputmode: 'tel', value: biz.pay_omt || '', placeholder: '03 123 456' })),
+      h('small', { class: 'muted' }, t('payNumbersHint')),
+      save));
+  }
+
+  // Reads pasted Whish / OMT messages. Each message is one payment.
+  function parsePayMessages(text) {
+    let parts = String(text || '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+    const AMT = /(?:\$|usd|us\$|دولار|lbp|l\.l\.?|ل\.ل\.?|ليرة|\bll\b)/i;
+    if (parts.length === 1) {
+      const lines = parts[0].split('\n').map((x) => x.trim()).filter(Boolean);
+      if (lines.length > 1 && lines.filter((l) => AMT.test(l) && /\d/.test(l)).length === lines.length) parts = lines;
+    }
+    return parts.slice(0, 200).map((raw) => {
+      const body = raw.replace(/[٠-٩]/g, (c) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/٫/g, '.').replace(/٬/g, ',');
+      const main = body.split(/(?:new\s+)?balance|available|رصيدك|الرصيد|رصيد/i)[0];
+      const n = '(\\d{1,3}(?:[,\\s]\\d{3})+|\\d+)(?:\\.(\\d{1,2}))?';
+      const toNum = (a, b) => Number(`${a.replace(/[,\s]/g, '')}${b ? `.${b}` : ''}`);
+      let usd = null; let lbpAmt = null;
+      const u = main.match(new RegExp(`(?:\\$|usd|us\\$)\\s*${n}`, 'i')) || main.match(new RegExp(`${n}\\s*(?:\\$|usd|us\\$|دولار)`, 'i'));
+      const l = main.match(new RegExp(`(?:lbp|l\\.l\\.?|ل\\.ل\\.?)\\s*${n}`, 'i')) || main.match(new RegExp(`${n}\\s*(?:lbp|l\\.l\\.?|ل\\.ل\\.?|ليرة|ll\\b)`, 'i'));
+      if (u && (!l || u.index <= l.index)) usd = toNum(u[1], u[2]); else if (l) lbpAmt = toNum(l[1], l[2]);
+      const code = (body.toUpperCase().match(/ISH[\s-]?([2-9A-HJ-NP-Z]{6})\b/) || [])[1];
+      const txn = (body.match(/(?:ref(?:erence)?|transaction|txn|trx|id|رقم العملية|رقم المرجع|المرجع)\s*(?:no\.?|number|#|:)?\s*[:#]?\s*([A-Z0-9-]{5,})/i) || [])[1] || null;
+      const phones = [...body.matchAll(/(?:\+|00)?[\d][\d\s-]{6,16}\d/g)].map((x) => nsn(x[0]))
+        .filter((d) => d !== nsn(txn) && ((d.length === 7 && d[0] === '3') || (d.length === 8 && /^(70|71|76|78|79|81)/.test(d))));
+      const method = /omt/i.test(body) ? 'omt' : /whish|ويش/i.test(body) ? 'whish' : null;
+      let hash = 0;
+      for (let i = 0; i < body.length; i++) hash = (hash * 31 + body.charCodeAt(i)) | 0;
+      return { raw, usd, lbp: lbpAmt, code: code ? `ISH-${code}` : null, phones: [...new Set(phones)], txn, method, hash: String(hash >>> 0) };
+    });
+  }
+
+  function seenMsgs(bizId) { try { return new Set(JSON.parse(store.get(`paidmsg:${bizId}`) || '[]')); } catch { return new Set(); } }
+  function rememberMsgs(bizId, hashes) {
+    const all = [...seenMsgs(bizId), ...hashes];
+    store.set(`paidmsg:${bizId}`, JSON.stringify(all.slice(-500)));
+  }
+
+  async function matchSheet() {
+    const biz = state.business;
+    const body = h('div', { class: 'stack' });
+    const close = sheet(t('matchTitle'), body);
+    const area = h('textarea', { name: 'msgs', rows: 7, maxlength: 40000, placeholder: t('matchPlaceholder') });
+    const method = segmented('method', [['whish', 'Whish'], ['omt', 'OMT']], biz.pay_omt && !biz.pay_whish ? 'omt' : 'whish');
+    const find = h('button', { type: 'button', class: 'btn primary block' }, t('matchFind'));
+    const paste = navigator.clipboard && navigator.clipboard.readText ? h('button', { type: 'button', class: 'btn ghost block', onclick: async () => {
+      try { area.value = await navigator.clipboard.readText(); } catch { toast(t('pasteBlocked'), 'warn'); }
+    } }, icon('copy'), t('pasteMsgs')) : null;
+    body.replaceChildren(h('p', { class: 'muted' }, t('matchBody')), paste, field(t('matchMsgs'), area), field(t('matchDefault'), method), find);
+    find.addEventListener('click', async () => {
+      const msgs = parsePayMessages(area.value).filter((x) => x.usd || x.lbp);
+      if (!msgs.length) return toast(t('matchNone'), 'warn');
+      busy(find, true);
+      try {
+        const [people, open, claimsRes] = await Promise.all([loadPeople(), loadOpenBills(),
+          sb.from('payment_claims').select('*').eq('business_id', biz.id).eq('status', 'pending')]);
+        if (claimsRes.error) throw claimsRes.error;
+        const claims = claimsRes.data || [];
+        for (const c of claims) {
+          const p = people.find((x) => x.id === c.subscriber_id);
+          c.refText = c.ref && p && p.sk ? ((await V.dec(p.sk, c.ref)) || {}).t || '' : '';
+        }
+        showMatches(msgs, people, open.slice(), claims);
+      } catch (err) { fail(err); } finally { busy(find, false); }
+    });
+
+    function showMatches(msgs, people, open, claims) {
+      const rate = Number(biz.lbp_rate) || 0;
+      const seen = seenMsgs(biz.id);
+      const own = new Set([biz.pay_whish, biz.pay_omt, biz.phone].filter(Boolean).map(nsn));
+      const left = new Map(open.map((b) => [b.id, owed(b)]));
+      const byCode = new Map(open.map((b) => [payCode(b.id), b]));
+      const subsWithOpen = people.filter((p) => open.some((b) => b.subscriber_id === p.id && owed(b) > 0));
+      const near = (a, b) => Math.abs(a - b) < 0.011;
+      const rows = msgs.map((m) => {
+        const usd = m.usd !== null ? m.usd : rate ? Math.round((m.lbp / rate) * 100) / 100 : 0;
+        const r = { m, usd, method: m.method, sub: null, first: null, why: null, dup: seen.has(m.hash) };
+        const codeHit = m.code && byCode.get(m.code);
+        const codeClaim = !codeHit && m.code && claims.find((c) => (c.refText || '').toUpperCase().includes(m.code));
+        if (codeHit) { r.sub = codeHit.subscriber_id; r.first = codeHit.id; r.why = 'code'; }
+        else if (codeClaim) { r.sub = codeClaim.subscriber_id; r.first = codeClaim.bill_id; r.why = 'code'; }
+        if (!r.sub) {
+          const phones = m.phones.filter((d) => !own.has(d));
+          const hits = people.filter((p) => p.info && p.info.phone && phones.includes(nsn(p.info.phone)));
+          if (hits.length === 1) { r.sub = hits[0].id; r.why = 'phone'; }
+        }
+        if (!r.sub) {
+          const cs = claims.filter((c) => near(Number(c.amount), usd) && (!m.method || c.method === m.method));
+          if (cs.length === 1) { r.sub = cs[0].subscriber_id; r.first = cs[0].bill_id; r.why = 'claim'; }
+        }
+        if (!r.sub) {
+          const bs = open.filter((b) => near(owed(b), usd));
+          const subs = [...new Set(bs.map((b) => b.subscriber_id))];
+          if (subs.length === 1) { r.sub = subs[0]; r.first = bs[0].id; r.why = 'amount'; }
+        }
+        return r;
+      });
+      const plan = (r) => {
+        const out = [];
+        if (!r.sub || !(r.usd > 0)) return out;
+        let rest = r.usd;
+        const mine = open.filter((b) => b.subscriber_id === r.sub).sort((a, b) => (a.id === r.first ? -1 : b.id === r.first ? 1 : a.month < b.month ? -1 : 1));
+        for (const b of mine) {
+          const l = left.get(b.id) || 0;
+          if (rest <= 0.004) break;
+          if (l <= 0.004) continue;
+          const take = Math.round(Math.min(l, rest) * 100) / 100;
+          out.push({ b, amount: take });
+          rest = Math.round((rest - take) * 100) / 100;
+        }
+        return { parts: out, extra: rest > 0.004 ? rest : 0 };
+      };
+      const methodOf = (r) => r.method || method.querySelector('input:checked').value;
+      const label = { code: t('byCode'), phone: t('byPhone'), claim: t('byClaim'), amount: t('byAmount') };
+      const list = h('div', { class: 'card flush' });
+      const go2 = h('button', { type: 'button', class: 'btn primary block' });
+      const checks = [];
+      const draw = () => {
+        left.clear(); open.forEach((b) => left.set(b.id, owed(b)));
+        list.replaceChildren();
+        let n = 0;
+        rows.forEach((r, i) => {
+          const pl = plan(r);
+          if (pl.parts) pl.parts.forEach((x) => left.set(x.b.id, Math.round(((left.get(x.b.id) || 0) - x.amount) * 100) / 100));
+          r.pl = pl;
+          const ok = !!(pl.parts && pl.parts.length);
+          const cb = h('input', { type: 'checkbox', checked: ok && !r.dup && r.why !== 'amount' ? true : (checks[i] ? checks[i].checked && ok : false), disabled: !ok });
+          cb.addEventListener('change', count);
+          checks[i] = cb;
+          const pick = h('select', { class: 'bld-select', onchange: (e) => { r.sub = e.target.value || null; r.first = null; r.why = r.sub ? 'manual' : null; draw(); } },
+            h('option', { value: '' }, t('matchPick')),
+            subsWithOpen.map((p) => h('option', { value: p.id, selected: p.id === r.sub }, p.title)));
+          const amountTxt = r.m.usd !== null ? money(r.m.usd) : `${lbpText(r.m.lbp)} ≈ ${money(r.usd)}`;
+          const bills = ok ? pl.parts.map((x) => `${monthLabel(x.b.month)} ${money(x.amount)}`).join(sep()) : '';
+          list.append(h('div', { class: 'item static' },
+            h('label', { class: 'check' }, cb),
+            h('div', { class: 'grow stack tight' },
+              h('strong', null, `${methodOf(r) === 'omt' ? 'OMT' : 'Whish'} ${amountTxt}`),
+              h('small', { class: 'muted' }, r.m.raw.length > 140 ? `${r.m.raw.slice(0, 140)}…` : r.m.raw),
+              pick,
+              ok ? h('small', { class: r.why === 'amount' ? 'warn-text' : 'ok-text' }, `${label[r.why] || t('byHand')}${sep()}${bills}`) : h('small', { class: 'warn-text' }, r.sub ? t('matchNothingOwed') : t('matchNoMatch')),
+              pl.extra ? h('small', { class: 'warn-text' }, t('matchExtra', { amt: money(pl.extra) })) : null,
+              r.dup ? h('small', { class: 'warn-text' }, t('matchDup')) : null)));
+          n += 1;
+        });
+        count();
+        return n;
+      };
+      function count() {
+        const k = checks.filter((c) => c && c.checked).length;
+        go2.textContent = t('matchRecord', { n: k });
+        go2.disabled = k === 0;
+      }
+      go2.addEventListener('click', async () => {
+        busy(go2, true);
+        let done = 0; let total = 0;
+        const hashes = [];
+        try {
+          for (let i = 0; i < rows.length; i++) {
+            const r = rows[i];
+            if (!checks[i] || !checks[i].checked || !r.pl.parts) continue;
+            const mth = methodOf(r);
+            for (const x of r.pl.parts) {
+              const note = [mth === 'omt' ? 'OMT' : 'Whish', r.m.txn, r.m.code].filter(Boolean).join(' ');
+              const lbpPart = r.m.lbp !== null && r.m.usd === null && r.usd > 0 ? Math.round(r.m.lbp * (x.amount / r.usd)) : null;
+              await payBill(x.b, x.amount, mth, note, lbpPart);
+              total += x.amount;
+              for (const c of claims.filter((c) => c.bill_id === x.b.id && c.status === 'pending')) {
+                const u = await sb.from('payment_claims').update({ status: 'accepted', decided_at: new Date().toISOString() }).eq('id', c.id);
+                if (u.error) throw u.error;
+                c.status = 'accepted';
+              }
+            }
+            hashes.push(r.m.hash);
+            done += 1;
+          }
+        } catch (err) { fail(err); } finally {
+          if (hashes.length) rememberMsgs(biz.id, hashes);
+          busy(go2, false);
+          if (done) {
+            memo.clear();
+            close();
+            toast(t('matchDone', { n: done, amt: money(total) }), 'good');
+            route();
+          }
+        }
+      });
+      const matched = rows.filter((r) => r.sub).length;
+      body.replaceChildren(
+        h('p', { class: 'muted' }, t('matchFound', { n: matched, all: rows.length })),
+        list,
+        h('small', { class: 'muted' }, t('matchCheck')),
+        go2,
+        h('button', { type: 'button', class: 'link', onclick: () => { close(); matchSheet(); } }, t('back')));
+      draw();
+    }
   }
 
   function payClaimRow(c, after) {
@@ -4386,6 +4724,27 @@
     const left = Math.round((Number(b.amount) - Number(b.paid_amount)) * 100) / 100;
     const amount = input('amount', { type: 'number', step: '0.01', min: '0', inputmode: 'decimal', value: left.toFixed(2) });
     const save = h('button', { type: 'submit', class: 'btn primary block' }, t('sendToOwner'));
+    const code = payCode(b.id);
+    const nums = { whish: s.business.pay_whish, omt: s.business.pay_omt };
+    const seg = segmented('method', [['whish', 'Whish'], ['omt', 'OMT'], ['other', t('other')]], nums.whish || !nums.omt ? 'whish' : 'omt');
+    const refInput = input('ref', { maxlength: 80, placeholder: t('refHint'), value: code });
+    const payBox = h('div', { class: 'pay-box' });
+    function drawBox() {
+      const mth = seg.querySelector('input:checked').value;
+      const no = nums[mth];
+      const a = Math.round(num(amount.value) * 100) / 100;
+      if (!no) { payBox.hidden = true; return; }
+      payBox.hidden = false;
+      payBox.replaceChildren(
+        h('small', { class: 'muted' }, t('payTo', { m: mth === 'omt' ? 'OMT Pay' : 'Whish' })),
+        h('div', { class: 'row between' }, h('strong', { class: 'mono' }, ltr(no)),
+          h('button', { type: 'button', class: 'btn ghost small', onclick: () => copyText(digits(no)) }, icon('copy'), t('copy'))),
+        a > 0 ? h('small', { class: 'muted' }, t('payAmountLine', { usd: money(a), lbp: lbp(a, s.business.lbp_rate) })) : null,
+        h('small', { class: 'muted' }, t('payCodeLabel')),
+        h('div', { class: 'row between' }, h('strong', { class: 'mono pay-code' }, code),
+          h('button', { type: 'button', class: 'btn ghost small', onclick: () => copyText(code) }, icon('copy'), t('copy'))),
+        h('small', { class: 'muted' }, t('payCodeHint')));
+    }
     const close = sheet(t('iPaid'), h('form', { class: 'stack', novalidate: true, onsubmit: async (e) => {
       e.preventDefault();
       const d = formData(e.target);
@@ -4401,10 +4760,14 @@
     } },
       h('p', { class: 'muted' }, t('iPaidBody', { biz: s.business.name })),
       h('small', { class: 'muted' }, monthLabel(b.month)),
-      segmented('method', [['whish', 'Whish'], ['omt', 'OMT'], ['other', t('other')]], 'whish'),
+      seg,
+      payBox,
       field(t('amount'), amount),
-      field(t('ref'), input('ref', { maxlength: 80, placeholder: t('refHint') })),
+      field(t('ref'), refInput),
       save));
+    seg.addEventListener('change', drawBox);
+    amount.addEventListener('input', drawBox);
+    drawBox();
   }
 
   function readingSheet(s, after, hint) {
@@ -4685,7 +5048,10 @@
     if (state.mode === 'owner') {
       const biz = state.business;
       group(t('grpGenerator'),
+        menuRow(t('sitesTitle'), state.ownBusinesses.length > 1 ? t('sitesCount', { n: state.ownBusinesses.length, name: biz.name }) : t('sitesShort'), () => go('sites'), 'grid'),
         menuRow(t('business'), [biz.name, ltr(biz.phone)].filter(Boolean).join(sep()), bizSheet, 'bolt'),
+        menuRow(t('payNumbers'), [biz.pay_whish ? `Whish ${biz.pay_whish}` : null, biz.pay_omt ? `OMT ${biz.pay_omt}` : null].filter(Boolean).join(sep()) || t('payNumbersShort'), payNumbersSheet, 'wallet'),
+        menuRow(t('matchTitle'), t('matchShort'), matchSheet, 'check'),
         menuRow(t('stepPrice'), monthLabel(monthDate(state.month)), async () => {
           const cur = await sb.from('tariffs').select('*').eq('business_id', biz.id).eq('month', monthDate(state.month)).maybeSingle();
           tariffSheet(cur.data, () => {});
@@ -4746,7 +5112,7 @@
         if (cap !== null && !(cap >= 1 && cap <= 100000)) return toast(t('required'), 'bad');
         const { data, error } = await sb.from('businesses').update({ name: clean(d.name, 120), phone: clean(d.phone, 30), area: clean(d.area, 120) || null, lbp_rate: rate, capacity_amps: cap }).eq('id', biz.id).select().single();
         if (error) throw error;
-        state.ownBusiness = data; state.business = data; close(); toast(t('saved'), 'good'); viewMore();
+        setOwnBiz(data); close(); toast(t('saved'), 'good'); viewMore();
       } catch (err) { fail(err); } finally { busy(save, false); }
     } },
       field(t('businessName'), input('name', { required: true, maxlength: 120, value: biz.name })),
@@ -4758,12 +5124,12 @@
   }
 
   async function signOut() {
-    if (state.ownBusiness) { store.del(`bk:${state.ownBusiness.id}`); store.del(`snap:${state.ownBusiness.id}`); }
+    for (const b of state.ownBusinesses.length ? state.ownBusinesses : state.ownBusiness ? [state.ownBusiness] : []) { store.del(`bk:${b.id}`); store.del(`snap:${b.id}`); }
     memo.clear();
     store.del('lastMode');
     await sb.auth.signOut();
     Object.assign(state, {
-      user: null, pw: null, business: null, ownBusiness: null, bk: null, priv: null, subs: [], roles: [], role: null, mode: null,
+      user: null, pw: null, business: null, ownBusiness: null, ownBusinesses: [], bk: null, priv: null, subs: [], roles: [], role: null, mode: null,
       people: [], collectors: [], openBills: [], invite: null, join: null, cinvite: null
     });
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -4779,6 +5145,7 @@
       const row = ctx && JSON.parse(store.get(`bkr:${ctx.id}`) || 'null');
       if (!bk || !row) return;
       state.ownBusiness = ctx; state.business = ctx; state.mode = 'owner';
+      if (!state.ownBusinesses.length) state.ownBusinesses = [ctx];
       if (!(await adoptKey(row, bk)) || !(await loadSnapshot(ctx))) { state.mode = null; state.bk = null; state.ownBusiness = null; state.business = null; return; }
       if (navigator.onLine) verifyKeys(ctx, bk);
       await route();

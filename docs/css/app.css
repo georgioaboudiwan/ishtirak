@@ -462,6 +462,10 @@ body.boot::after {
 .pill.bad { background: var(--bad-soft); color: var(--bad); }
 .badge.ok { background: var(--good); }
 .warn-text { color: var(--warn); font-weight: 500; }
+.ok-text { color: var(--good); font-weight: 500; }
+.pay-box { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 12px 14px; display: grid; gap: 8px; }
+.pay-box .row { gap: 10px; }
+.pay-code { font-size: 20px; letter-spacing: 1px; }
 .row-ic.bad { background: var(--bad-soft); color: var(--bad); }
 
 .group-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 4px -6px; font-size: 15px; font-weight: 700; }
