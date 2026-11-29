@@ -5125,6 +5125,8 @@
     const stat = (label, value, cls) => h('div', { class: 'item static' }, h('div', { class: 'grow' }, h('span', null, label)), h('strong', { class: `amount ${cls || ''}` }, value));
     const when = (d) => (d ? new Date(d).toLocaleDateString(loc(), { day: 'numeric', month: 'short' }) : '—');
     const gens = data.generators || [];
+    let priv = null; let grants = [];
+    try { priv = await ensureAdminKey(); const g = await sb.rpc('admin_grants'); if (!g.error) grants = g.data || []; } catch (e) { logError(e, 'adminKey'); }
     render(head(t('adminTitle'), h('button', { type: 'button', class: 'icon-btn', onclick: again, 'aria-label': t('refresh') }, '↻'), 'more'),
       h('p', { class: 'muted' }, t('adminBody')),
       h('section', { class: 'card flush' },
@@ -5139,7 +5141,99 @@
         h('div', { class: 'grow' }, h('strong', null, g.name || '—'),
           h('small', { class: 'muted' }, [g.area, t('admSubsN', { n: g.subs }), t('admBillsN', { n: g.bills }), when(g.last)].filter(Boolean).join(sep()))),
         h('strong', { class: 'amount ok' }, money(g.collected)))))
-        : empty(t('admNoGens')));
+        : empty(t('admNoGens')),
+      h('h3', { class: 'section-title' }, t('supSection')),
+      h('p', { class: 'muted small' }, t('supSectionBody')),
+      grants.length ? h('section', { class: 'card flush' }, grants.map((g) => h('button', { type: 'button', class: 'item', onclick: () => supportView(g.business_id, priv) },
+        h('span', { class: 'row-ic ok' }, icon('lock')),
+        h('div', { class: 'grow' }, h('strong', null, g.name || '—'),
+          h('small', { class: 'muted' }, [g.area, g.last_access ? t('supLastAccess', { d: when(g.last_access) }) : t('supNotYet')].filter(Boolean).join(sep()))),
+        h('span', { class: 'chev flip' }, icon('fwd')))))
+        : empty(t('supNone')));
+  }
+
+  async function ensureAdminKey() {
+    const me = state.user.id;
+    const priv = store.get(`adminpriv:${me}`);
+    const { data: row } = await sb.from('admin_pubkeys').select('pub').eq('admin_id', me).maybeSingle();
+    if (priv && row && row.pub) return priv;
+    const pair = await V.genPair();
+    const up = await sb.from('admin_pubkeys').upsert({ admin_id: me, pub: pair.pub });
+    if (up.error) throw up.error;
+    store.set(`adminpriv:${me}`, pair.priv);
+    return pair.priv;
+  }
+
+  async function supportView(businessId, priv) {
+    const body = h('div', { class: 'stack' }, h('div', { class: 'skeleton' }), h('div', { class: 'skeleton short' }));
+    sheet(t('supViewTitle'), body);
+    try {
+      const { data, error } = await sb.rpc('admin_view_business', { p_business: businessId });
+      if (error) throw error;
+      const opened = priv ? await V.open(priv, data.wbk) : null;
+      if (!opened || !opened.k) { body.replaceChildren(h('p', { class: 'muted' }, t('supCantOpen'))); return; }
+      const bk = opened.k;
+      const subs = [];
+      for (const s of data.subscribers) {
+        if (s.status === 'pending') continue;
+        const sk = ((await V.dec(bk, s.wk)) || {}).k;
+        const info = sk ? (await V.dec(sk, s.enc)) || {} : {};
+        const label = ((await V.dec(bk, s.oenc)) || {}).label || '';
+        subs.push({ id: s.id, title: label || info.name || '—', phone: info.phone || '', amps: s.amps });
+      }
+      subs.sort((a, b) => a.title.localeCompare(b.title));
+      const owedBy = {};
+      for (const b of data.bills) owedBy[b.subscriber_id] = (owedBy[b.subscriber_id] || 0) + (Number(b.amount) - Number(b.paid_amount));
+      body.replaceChildren(
+        h('p', { class: 'muted' }, t('supViewBody', { name: data.business.name })),
+        subs.length ? h('div', { class: 'card flush' }, subs.map((p) => h('div', { class: 'item static' }, avatar(p.title),
+          h('div', { class: 'grow' }, h('strong', null, p.title), h('small', { class: 'muted' }, [ltr(p.phone), `${p.amps}A`].filter(Boolean).join(sep()))),
+          h('strong', { class: `amount ${owedBy[p.id] > 0.004 ? 'bad' : 'ok'}` }, money(owedBy[p.id] || 0)))))
+          : empty(t('supViewEmpty')));
+    } catch (e) { body.replaceChildren(h('p', { class: 'muted' }, errMsg(e))); }
+  }
+
+  async function supportSheet() {
+    const biz = state.business;
+    const body = h('div', { class: 'stack' }, h('div', { class: 'skeleton' }));
+    const close = sheet(t('supTitle'), body);
+    try {
+      const [grants, keys, logs] = await Promise.all([
+        sb.from('support_grants').select('admin_id').eq('business_id', biz.id),
+        sb.from('admin_pubkeys').select('admin_id, pub'),
+        sb.from('support_access_log').select('at').eq('business_id', biz.id).order('at', { ascending: false }).limit(5)
+      ]);
+      if (grants.error) throw grants.error;
+      const on = (grants.data || []).length > 0;
+      const admins = keys.data || [];
+      const toggle = h('button', { type: 'button', class: `btn ${on ? 'danger' : 'primary'} block` }, on ? t('supRevoke') : t('supEnable'));
+      toggle.addEventListener('click', async () => {
+        busy(toggle, true);
+        try {
+          if (on) {
+            const r = await sb.from('support_grants').delete().eq('business_id', biz.id);
+            if (r.error) throw r.error;
+          } else {
+            if (!admins.length) { toast(t('supNoAdmin'), 'warn'); busy(toggle, false); return; }
+            if (!state.bk) { toast(t('error'), 'bad'); busy(toggle, false); return; }
+            const rows = [];
+            for (const a of admins) rows.push({ business_id: biz.id, admin_id: a.admin_id, wbk: await V.seal(a.pub, { k: state.bk }) });
+            const r = await sb.from('support_grants').insert(rows);
+            if (r.error) throw r.error;
+          }
+          close(); toast(t('saved'), 'good');
+        } catch (e) { fail(e); busy(toggle, false); }
+      });
+      body.replaceChildren(...[
+        h('p', { class: 'muted' }, t('supBody')),
+        h('div', { class: 'card stack tight', style: 'padding:14px 16px' },
+          h('strong', { class: on ? 'ok' : '' }, on ? t('supOn') : t('supOff')),
+          h('small', { class: 'muted' }, on ? t('supOnSub') : t('supOffSub'))),
+        toggle,
+        (logs.data || []).length ? h('div', { class: 'stack tight' }, h('h4', null, t('supLog')),
+          ...logs.data.map((l) => h('small', { class: 'muted' }, new Date(l.at).toLocaleString(loc())))) : null
+      ].filter(Boolean));
+    } catch (e) { body.replaceChildren(h('p', { class: 'muted' }, errMsg(e))); }
   }
 
   async function viewLogs(level) {
@@ -5202,7 +5296,9 @@
       group(t('grpTeam'),
         menuRow(t('collectors'), t('collectorsShort'), () => go('collectors'), 'people'),
         menuRow(t('reports'), t('reportsShort'), () => go('reports'), 'bills'));
-      group(t('grpAccount'), state.subs.length ? menuRow(t('switchToSubscriber'), null, () => { state.mode = 'subscriber'; go('mybills'); }, 'home') : null);
+      group(t('grpAccount'),
+        menuRow(t('supTitle'), t('supShort'), supportSheet, 'lock'),
+        state.subs.length ? menuRow(t('switchToSubscriber'), null, () => { state.mode = 'subscriber'; go('mybills'); }, 'home') : null);
     } else if (state.mode === 'collector') {
       group(t('grpGenerator'),
         menuRow(state.business.name, state.role.name, null, 'bolt'),
