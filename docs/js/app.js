@@ -2169,6 +2169,17 @@
       const s = $app.querySelector('input[name=q]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
     }).catch(fail), 250); });
     const again = () => viewPeople();
+    const rowOf = (p) => h('div', { class: `item ${p.active ? '' : 'dim'}`, role: 'button', tabindex: '0', onclick: () => personSheet(p) },
+      h('span', { class: 'av-wrap' }, avatar(p.title), h('i', { class: `pdot ${p.cut_at ? 'cut' : debtTotal(p.id) > 0 ? 'bad' : 'ok'}` })),
+      h('div', { class: 'grow' }, h('strong', null, p.title),
+        h('small', { class: 'muted' }, [p.info.floor ? t('floorN', { n: p.info.floor }) : null, `${p.amps}A`, typeLabel(p.billing_type)].filter(Boolean).join(sep()))),
+      h('div', { class: 'end-col' }, p.cut_at ? h('span', { class: 'state bad' }, t('cutState'))
+        : debtTotal(p.id) > 0 ? h('strong', { class: 'amount bad' }, money(debtTotal(p.id)))
+        : h('span', { class: `state ${p.status === 'active' ? 'ok' : ''}` }, p.status === 'active' ? t('linked') : t('notLinked'))));
+    const groups = {};
+    for (const p of list) { const k = p.info.building || t('noBuilding'); (groups[k] = groups[k] || []).push(p); }
+    const groupKeys = Object.keys(groups).sort((a, b) => a.localeCompare(b));
+    const useGroups = !bld && chip === 'all' && groupKeys.length > 1;
     render(
       head(`${t('tabPeople')} (${people.filter((p) => p.status !== 'pending').length})`,
         [h('button', { type: 'button', class: 'icon-btn scan-btn', 'aria-label': t('qrScan'), onclick: scanAndOpen }, icon('qr')),
@@ -2191,15 +2202,12 @@
         sel.addEventListener('change', () => setBld(sel.value));
         return sel;
       })() : null,
-      list.length ? h('div', { class: 'card flush grid-list' }, list.map((p) => h('div', { class: `item ${p.active ? '' : 'dim'}`, role: 'button', tabindex: '0', onclick: () => personSheet(p) },
-        avatar(p.title),
-        h('div', { class: 'grow' }, h('strong', null, p.title),
-          h('small', { class: 'muted' }, [p.label && p.info.name !== p.label ? p.info.name : null, p.info.building, ltr(p.info.phone)].filter(Boolean).join(sep()))),
-        h('div', { class: 'end-col' },
-          h('span', { class: 'row' }, h('small', { class: 'muted' }, typeLabel(p.billing_type)), h('span', { class: 'pill amps' }, `${p.amps}A`)),
-          p.cut_at ? h('span', { class: 'state bad' }, t('cutState')) : debtTotal(p.id) > 0
-            ? h('span', { class: 'state bad' }, t('owes', { amt: ltr(money(debtTotal(p.id))) }))
-            : h('span', { class: `state ${p.status === 'active' ? 'ok' : ''}` }, p.status === 'active' ? t('linked') : t('notLinked'))))))
+      list.length ? (useGroups
+        ? h('div', { class: 'stack' }, groupKeys.map((k) => h('section', { class: 'stack tight' },
+            h('div', { class: 'sec-row' }, h('h3', { class: 'section-title' }, k),
+              h('small', { class: 'muted' }, [t('subsN', { n: groups[k].length }), groups[k].reduce((a, pp) => a + debtTotal(pp.id), 0) > 0 ? t('owes', { amt: ltr(money(groups[k].reduce((a, pp) => a + debtTotal(pp.id), 0))) }) : null].filter(Boolean).join(sep()))),
+            h('div', { class: 'card flush grid-list' }, groups[k].map(rowOf)))))
+        : h('div', { class: 'card flush grid-list' }, list.map(rowOf)))
         : empty(people.length ? t('noResults') : t('noPeople'), h('button', { type: 'button', class: 'btn primary', onclick: () => personForm(null, again) }, icon('plus'), t('addSubscriber'))));
   }
 
