@@ -360,10 +360,10 @@
     return open.length > 0;
   }
 
-  function confirmBox(msg, yesLabel) {
+  function confirmBox(msg, yesLabel, tone) {
     return new Promise((resolve) => {
       let close;
-      const yes = h('button', { class: 'btn danger', type: 'button', onclick: () => { close(); resolve(true); } }, yesLabel || t('delete'));
+      const yes = h('button', { class: `btn ${tone || 'danger'}`, type: 'button', onclick: () => { close(); resolve(true); } }, yesLabel || t('delete'));
       const no = h('button', { class: 'btn ghost', type: 'button', onclick: () => { close(); resolve(false); } }, t('cancel'));
       close = sheet(t('sure'), h('div', { class: 'stack' }, h('p', null, msg), h('div', { class: 'grid2' }, no, yes)));
     });
@@ -414,7 +414,15 @@
 
   const ownerTabs = [['home', 'tabHome', 'home'], ['people', 'tabPeople', 'people'], ['bills', 'tabBills', 'bills'], ['more', 'tabMore', 'more']];
   const subTabs = [['mybills', 'tabBills', 'bills'], ['subnotices', 'tabNotices', 'bell'], ['more', 'tabMore', 'more']];
-  const collectorTabs = [['collect', 'tabCollect', 'bills'], ['today', 'tabToday', 'check'], ['more', 'tabMore', 'more']];
+  const canCollect = () => state.mode === 'owner' || !!(state.role && state.role.can_collect !== false);
+  const canRead = () => state.mode === 'owner' || !!(state.role && state.role.can_read);
+  function collectorTabs() {
+    return [canCollect() ? ['collect', 'tabCollect', 'bills'] : null, canRead() ? ['readings', 'tabReadings', 'camera'] : null, canCollect() ? ['today', 'tabToday', 'check'] : null, ['more', 'tabMore', 'more']].filter(Boolean);
+  }
+  function activeTab() {
+    if (state.mode === 'collector') return state.route === 'round' ? 'collect' : state.route;
+    return parents[state.route] || state.route;
+  }
   const parents = { readings: 'home', notices: 'more', invite: 'more', collectors: 'more', reports: 'more', round: 'bills', late: 'home', costs: 'more', logs: 'more' };
   const PAY = 'id, bill_id, amount, method, note, paid_at, collector_id, lbp_amount, lbp_rate';
 
@@ -422,11 +430,11 @@
   let navList = [];
 
   function drawNav(show) {
-    const list = show === false || !state.user ? null : state.mode === 'owner' && state.bk ? ownerTabs : state.mode === 'collector' ? collectorTabs : state.mode === 'subscriber' ? subTabs : null;
+    const list = show === false || !state.user ? null : state.mode === 'owner' && state.bk ? ownerTabs : state.mode === 'collector' ? collectorTabs() : state.mode === 'subscriber' ? subTabs : null;
     document.body.classList.toggle('has-nav', !!list);
     navList = list || [];
     if (!list) { $dock.replaceChildren(); $side.replaceChildren(); return; }
-    const active = (state.mode === 'collector' && state.route === 'round' ? 'collect' : parents[state.route]) || state.route;
+    const active = activeTab();
     const make = () => list.map(([r, k, ic]) => h('button', {
       type: 'button', class: active === r ? 'tab on' : 'tab', onclick: () => go(r), 'aria-current': active === r ? 'page' : null
     }, icon(ic), h('span', null, t(k))));
@@ -482,7 +490,7 @@
     if (!d.moved) return;
     dragEnd = Date.now();
     const target = navList[dragIndex(d)];
-    if (e.type === 'pointerup' && target && target[0] !== ((state.mode === 'collector' && state.route === 'round' ? 'collect' : parents[state.route]) || state.route)) {
+    if (e.type === 'pointerup' && target && target[0] !== activeTab()) {
       if (navigator.vibrate) navigator.vibrate(8);
       go(target[0]);
     } else drawNav();
@@ -492,7 +500,7 @@
   $dock.addEventListener('pointercancel', dragDone);
   $dock.addEventListener('click', (e) => { if (Date.now() - dragEnd < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
 
-  function defaultRoute() { return state.mode === 'owner' ? 'home' : state.mode === 'collector' ? 'collect' : 'mybills'; }
+  function defaultRoute() { return state.mode === 'owner' ? 'home' : state.mode === 'collector' ? (canCollect() ? 'collect' : 'readings') : 'mybills'; }
 
   function go(r) {
     if (r !== state.route) history.pushState({ r }, '');
@@ -526,7 +534,7 @@
       const views = state.mode === 'owner'
         ? { home: viewHome, people: viewPeople, bills: viewBills, more: viewMore, readings: viewReadings, notices: viewNotices, invite: viewInviteAll, collectors: viewCollectors, reports: viewReports, round: viewRound, late: viewLate, costs: viewCosts, logs: viewLogs }
         : state.mode === 'collector'
-          ? { collect: viewCollect, today: viewToday, more: viewMore, round: viewRound, logs: viewLogs }
+          ? Object.assign({ more: viewMore, logs: viewLogs }, canCollect() ? { collect: viewCollect, today: viewToday, round: viewRound } : {}, canRead() ? { readings: viewReadings } : {})
           : { mybills: viewMyBills, subnotices: viewSubNotices, more: viewMore, logs: viewLogs };
       if (!views[state.route]) state.route = defaultRoute();
       drawNav();
@@ -1037,7 +1045,7 @@
   }
 
   async function loadPeople() {
-    if (state.mode === 'collector') await collectorData();
+    if (state.mode === 'collector' && canCollect()) await collectorData();
     state.people = await cached(`people:${state.mode}:${state.business.id}`, fetchPeople);
     return state.people;
   }
@@ -2070,8 +2078,39 @@
 
   function draftCount() { return draftMonths().reduce((a, m) => a + Object.keys(getDrafts(m)).length, 0); }
 
+  async function readingsSource(ids, m) {
+    if (state.mode !== 'owner') {
+      const { data, error } = await sb.rpc('reader_readings', { p_business: state.business.id, p_month: m });
+      if (error) throw error;
+      const keep = new Set(ids);
+      return { data: (data.rows || []).filter((r) => keep.has(r.subscriber_id)).sort((a, b) => b.month.localeCompare(a.month)), billed: new Set(data.billed || []) };
+    }
+    if (!ids.length) return { data: [], billed: new Set() };
+    const rd = await sb.from('readings').select('id, subscriber_id, month, value, photo, read_by').in('subscriber_id', ids).lte('month', m).order('month', { ascending: false });
+    if (rd.error) throw rd.error;
+    return { data: rd.data, billed: new Set() };
+  }
+
+  function roleText(c) {
+    return [c.can_collect !== false ? t('roleCollect') : null, c.can_read ? t('roleRead') : null].filter(Boolean).join(sep());
+  }
+
+  function memberName(id) {
+    const c = (state.collectors || []).find((x) => x.id === id);
+    return c ? c.name : t('teamMember');
+  }
+
   async function pushReadings(month, values) {
     const ids = Object.keys(values);
+    if (state.mode !== 'owner') {
+      const photos = pendingPhotos(month);
+      if (!ids.length && !photos.length) return 0;
+      const { data, error } = await sb.rpc('save_readings', { p_business: state.business.id, p_month: month, p_values: values, p_photos: photos });
+      if (error) throw error;
+      store.del(photoKey(month));
+      if (data.locked && data.locked.length) toast(t('lockedSome', { n: data.locked.length }), 'warn');
+      return data.saved || 0;
+    }
     if (!ids.length) return 0;
     const ex = await sb.from('readings').select('id, subscriber_id, value').eq('month', month).in('subscriber_id', ids);
     if (ex.error) throw ex.error;
@@ -2133,8 +2172,7 @@
       const people = (await loadPeople()).filter((p) => p.active && p.status !== 'pending' && p.billing_type === 'metered');
       people.sort(byPlace);
       const ids = people.map((p) => p.id);
-      const rd = ids.length ? await sb.from('readings').select('id, subscriber_id, month, value, photo').in('subscriber_id', ids).lte('month', m).order('month', { ascending: false }) : { data: [] };
-      if (rd.error) throw rd.error;
+      const rd = await readingsSource(ids, m);
       const cur = new Map(); const hist = new Map();
       for (const r of rd.data) {
         if (r.month === m) cur.set(r.subscriber_id, r);
@@ -2153,7 +2191,9 @@
         use: before !== null && prevVal > before ? Math.round((prevVal - before) * 10) / 10 : null,
         cur: cur.has(s.id) ? Number(cur.get(s.id).value) : null,
         rid: cur.has(s.id) ? cur.get(s.id).id : null,
-        photo: cur.has(s.id) ? !!cur.get(s.id).photo : false
+        photo: cur.has(s.id) ? !!cur.get(s.id).photo : false,
+        by: cur.has(s.id) ? cur.get(s.id).read_by || null : null,
+        locked: state.mode !== 'owner' && rd.billed.has(s.id)
         };
       });
       store.set(cacheKey, await V.enc(state.bk, rows));
@@ -2165,7 +2205,7 @@
     const drafts = getDrafts(m);
     const inputs = [];
     let claims = new Map();
-    if (!offline) {
+    if (!offline && state.mode === 'owner') {
       const rc = await sb.from('reading_claims').select('subscriber_id, value, status').eq('business_id', state.business.id).eq('month', m).eq('status', 'pending');
       if (!rc.error) claims = new Map(rc.data.map((c) => [c.subscriber_id, Number(c.value)]));
     }
@@ -2173,6 +2213,7 @@
     const items = rows.map((r) => {
       const start = drafts[r.id] !== undefined ? drafts[r.id] : r.cur !== null ? r.cur : '';
       const inp = input(`r_${r.id}`, { type: 'number', step: '0.01', min: '0', inputmode: 'decimal', enterkeyhint: 'next', value: start, placeholder: String(r.prev), class: 'reading-input' });
+      if (r.locked) inp.disabled = true;
       const diff = h('small', { class: 'muted' });
       const upd = () => {
         const v = num(inp.value);
@@ -2197,14 +2238,15 @@
       upd();
       inputs.push({ r, inp, row });
       const hasPhoto = r.photo || pendingPhotos(m).includes(r.id);
-      const cam = offline ? null : h('button', { type: 'button', class: `cam ${hasPhoto ? 'has' : ''}`, 'aria-label': t('scanTitle'), title: t('scanTitle') }, icon('camera'));
+      const cam = offline || r.locked ? null : h('button', { type: 'button', class: `cam ${hasPhoto ? 'has' : ''}`, 'aria-label': t('scanTitle'), title: t('scanTitle') }, icon('camera'));
       if (cam) cam.addEventListener('click', () => scanReading(r, m, cam, inp));
       const claimed = claims.get(r.id);
       const useClaim = claimed !== undefined && inp.value === '' ? h('button', { type: 'button', class: 'link small', onclick: () => {
         inp.value = String(claimed); inp.dispatchEvent(new Event('input')); useClaim.remove();
       } }, t('useSent', { v: claimed })) : null;
       row.append(avatar(r.title),
-        h('div', { class: 'grow' }, h('strong', null, r.title), r.sub ? h('small', { class: 'muted' }, r.sub) : null, useClaim),
+        h('div', { class: 'grow' }, h('strong', null, r.title), r.sub ? h('small', { class: 'muted' }, r.sub) : null,
+          r.locked ? h('small', { class: 'muted' }, `🔒 ${t('lockedBilled')}`) : r.by && state.mode === 'owner' ? h('small', { class: 'by-line' }, t('readBy', { name: memberName(r.by) })) : null, useClaim),
         cam,
         h('div', { class: 'reading' }, inp, diff));
       return row;
@@ -2226,7 +2268,7 @@
     const save = h('button', { type: 'button', class: 'btn primary block sticky', onclick: async () => {
       const vals = {};
       for (const { r, inp } of inputs) {
-        if (inp.value === '') continue;
+        if (inp.value === '' || r.locked) continue;
         const v = num(inp.value);
         if (!(v >= 0) || (r.cur !== null && r.cur === v)) continue;
         vals[r.id] = v;
@@ -2239,13 +2281,14 @@
         const n = await pushReadings(m, vals);
         setDrafts(m, {});
         toast(t('readingsSaved', { n }), 'good');
-        go('home');
+        if (state.mode === 'owner') go('home'); else viewReadings().catch(fail);
       } catch (err) {
         if (isNetErr(err)) toast(t('savedOffline', { n: Object.keys(vals).length }), 'warn'); else fail(err);
       } finally { busy(save, false); }
     } }, t('saveReadings'));
     const voice = voiceControl(inputs);
-    render(head(t('stepReadings'), monthSwitch(viewReadings), 'home'),
+    if (state.mode === 'owner') await loadCollectors();
+    render(head(t('stepReadings'), [h('button', { type: 'button', class: 'icon-btn scan-btn', 'aria-label': t('qrScan'), onclick: scanAndOpen }, icon('qr')), monthSwitch(viewReadings)], state.mode === 'owner' ? 'home' : null),
       offline ? h('p', { class: 'notice-bar' }, t('offlineList')) : null,
       items.length && !offline ? h('p', { class: 'muted small' }, t('scanTip')) : null,
       voice ? voice.btn : null,
@@ -2358,16 +2401,45 @@
         return h('div', { class: `item ${c.active ? '' : 'dim'}`, role: 'button', tabindex: '0', onclick: () => collectorSheet(c) },
           avatar(c.name),
           h('div', { class: 'grow' }, h('strong', null, c.name),
+            h('small', { class: 'muted' }, [roleText(c), Number(c.salary) > 0 ? t('salaryPer', { amt: money(c.salary) }) : null].filter(Boolean).join(sep())),
             c.phone ? h('small', { class: 'muted' }, ltr(c.phone)) : null,
             h('span', { class: `state ${c.active && c.devices > 0 ? 'ok' : ''}` }, !c.active ? t('collectorOff') : c.devices > 0 ? t('linked') : t('notLinked')),
             has ? h('small', { class: 'warn-text' }, t('cashWith', { amt: cashText(x), n: x.n })) : null),
-          h('div', { class: 'end-col' }, h('strong', { class: 'amount' }, money(today(c.id))), h('small', { class: 'muted' }, t('tabToday')), has ? receive(c, x) : null));
+          c.can_collect !== false || has ? h('div', { class: 'end-col' }, h('strong', { class: 'amount' }, money(today(c.id))), h('small', { class: 'muted' }, t('tabToday')), has ? receive(c, x) : null) : null);
       }))
         : empty(t('noCollectors'), h('button', { type: 'button', class: 'btn primary', onclick: collectorForm }, icon('plus'), t('addCollector'))));
   }
 
+  function rolePicker(start, onChange) {
+    const val = { collect: start.can_collect !== false, read: !!start.can_read };
+    const box = h('div', { class: 'stack tight role-pick' });
+    const draw = () => {
+      const opt = (k, ic, title, sub) => h('button', { type: 'button', class: `choice ${val[k] ? 'on' : ''}`, 'aria-pressed': String(val[k]), 'data-role': k, onclick: async () => {
+        const next = Object.assign({}, val, { [k]: !val[k] });
+        if (!next.collect && !next.read) return toast(t('pickRole'), 'bad');
+        if (onChange && !(await onChange(next))) return;
+        Object.assign(val, next); draw();
+      } },
+        h('span', { class: 'choice-ic' }, icon(ic)),
+        h('span', { class: 'grow' }, h('strong', null, title), h('small', { class: 'muted' }, sub)),
+        h('span', { class: 'choice-check' }, val[k] ? icon('check') : null));
+      box.replaceChildren(h('strong', null, t('rolesTitle')),
+        opt('collect', 'cash', t('roleCollect'), t('roleCollectSub')),
+        opt('read', 'camera', t('roleRead'), t('roleReadSub')));
+    };
+    draw();
+    return { el: box, get: () => ({ can_collect: val.collect, can_read: val.read }) };
+  }
+
+  function salaryValue(v) {
+    if (v === '' || v === null || v === undefined) return null;
+    const n = Math.round(num(v) * 100) / 100;
+    return n > 0 ? n : null;
+  }
+
   function collectorForm() {
     const save = h('button', { type: 'submit', class: 'btn primary block' }, t('saveAndSend'));
+    const roles = rolePicker({ can_collect: true, can_read: false });
     const close = sheet(t('addCollector'), h('form', { class: 'stack', novalidate: true, onsubmit: async (e) => {
       e.preventDefault();
       const d = formData(e.target);
@@ -2377,10 +2449,10 @@
       busy(save, true);
       try {
         const ck = V.genKey();
-        const res = await sb.from('collectors').insert({
+        const res = await sb.from('collectors').insert(Object.assign({
           business_id: state.business.id, name_enc: await V.enc(state.bk, { name, phone: clean(d.phone, 20) }),
-          wbk: await V.enc(ck, { k: state.bk }), wck: await V.enc(state.bk, { k: ck })
-        }).select().single();
+          wbk: await V.enc(ck, { k: state.bk }), wck: await V.enc(state.bk, { k: ck }), salary: salaryValue(d.salary)
+        }, roles.get())).select().single();
         if (res.error) throw res.error;
         close();
         await viewCollectors();
@@ -2390,12 +2462,35 @@
     } },
       field(t('collectorNameLabel'), input('name', { required: true, maxlength: 80 })),
       field(t('phone'), input('phone', { type: 'tel', maxlength: 20, inputmode: 'tel', placeholder: '03 123 456' })),
+      roles.el,
+      field(t('salaryMonthly'), input('salary', { type: 'number', step: '0.01', min: '0', inputmode: 'decimal', placeholder: t('optional') })),
       h('p', { class: 'muted small' }, t('collectorsBody')),
       save));
   }
 
   function collectorSheet(c) {
+    const roles = rolePicker(c, async (next) => {
+      const { error } = await sb.from('collectors').update({ can_collect: next.collect, can_read: next.read }).eq('id', c.id);
+      if (error) { fail(error); return false; }
+      c.can_collect = next.collect; c.can_read = next.read;
+      toast(t('saved'), 'good');
+      viewCollectors().catch(fail);
+      return true;
+    });
+    const sal = input('salary', { type: 'number', step: '0.01', min: '0', inputmode: 'decimal', value: c.salary ? Number(c.salary) : '', placeholder: t('optional') });
+    const salSave = h('button', { type: 'button', class: 'btn ghost' }, t('save'));
+    salSave.addEventListener('click', async () => {
+      busy(salSave, true);
+      const { error } = await sb.from('collectors').update({ salary: salaryValue(sal.value) }).eq('id', c.id);
+      busy(salSave, false);
+      if (error) return fail(error);
+      c.salary = salaryValue(sal.value);
+      toast(t('saved'), 'good');
+      viewCollectors().catch(fail);
+    });
     const close = sheet(c.name, h('div', { class: 'stack' },
+      roles.el,
+      field(t('salaryMonthly'), h('div', { class: 'row read-row' }, sal, salSave)),
       h('small', { class: 'muted' }, t('collectorLinkBody', { name: c.name })),
       collectorLinkButtons(c),
       h('button', { type: 'button', class: 'btn ghost block', onclick: async () => {
@@ -2912,7 +3007,7 @@
       const data = await V.encBytes(p.sk, await shrinkPhoto(file));
       const up = await sb.storage.from('meters').upload(photoPath(state.business.id, p.id, month), data, { upsert: true, contentType: 'application/octet-stream' });
       if (up.error) throw up.error;
-      if (row.rid) {
+      if (row.rid && state.mode === 'owner') {
         const { error } = await sb.from('readings').update({ photo: true }).eq('id', row.rid);
         if (error) throw error;
       } else {
@@ -3914,9 +4009,10 @@
     const biz = state.business;
     const m = monthDate(state.month);
     const next = monthDate(shiftMonth(state.month, 1));
-    const [exp, bills] = await Promise.all([
+    const [exp, bills, team] = await Promise.all([
       sb.from('expenses').select('*').eq('business_id', biz.id).gte('day', m).lt('day', next).order('day', { ascending: false }),
-      sb.from('bills').select('amount, paid_amount, kwh, fixed_fee, billing_type').eq('business_id', biz.id).eq('month', m)
+      sb.from('bills').select('amount, paid_amount, kwh, fixed_fee, billing_type').eq('business_id', biz.id).eq('month', m),
+      loadCollectors()
     ]);
     if (exp.error) throw exp.error;
     if (bills.error) throw bills.error;
@@ -3936,10 +4032,48 @@
     const stat = (label, value, cls) => h('div', { class: 'item static' }, h('div', { class: 'grow' }, h('span', null, label)), h('strong', { class: `amount ${cls || ''}` }, value));
     const kind = segmented('kind', COST_KINDS.map((k) => [k, t(`cost_${k}`)]), 'diesel');
     const litersField = field(t('liters'), input('liters', { type: 'number', step: '0.1', min: '0', inputmode: 'decimal' }));
-    kind.addEventListener('change', () => { litersField.hidden = kind.querySelector('input:checked').value !== 'diesel'; });
+    const members = (team || []).filter((c) => c.active);
+    const amountInp = input('amount', { type: 'number', step: '0.01', min: '0', inputmode: 'decimal' });
+    const who = h('select', { name: 'member', class: 'bld-select' }, h('option', { value: '' }, t('salaryWhoNone')), members.map((c) => h('option', { value: c.id }, c.name)));
+    who.addEventListener('change', () => { const c = members.find((x) => x.id === who.value); if (c && Number(c.salary) > 0) amountInp.value = Number(c.salary); });
+    const whoField = field(t('salaryWho'), who);
+    whoField.hidden = true;
+    kind.addEventListener('change', () => {
+      const k = kind.querySelector('input:checked').value;
+      litersField.hidden = k !== 'diesel';
+      whoField.hidden = k !== 'salary' || !members.length;
+    });
     const save = h('button', { type: 'submit', class: 'btn primary block' }, t('addCost'));
     const today = new Date().toISOString().slice(0, 10);
     const inMonth = today >= m && today < next;
+    const salaried = members.filter((c) => Number(c.salary) > 0);
+    const paidIds = new Set(list.filter((x) => x.kind === 'salary' && x.collector_id).map((x) => x.collector_id));
+    const due = salaried.filter((c) => !paidIds.has(c.id));
+    const dueTotal = sum(due, (c) => c.salary);
+    const payAll = h('button', { type: 'button', class: 'btn primary block pay-salaries' }, icon('cash'), t('paySalaries', { amt: money(dueTotal) }));
+    payAll.addEventListener('click', async () => {
+      if (!(await confirmBox(t('paySalariesConfirm', { n: due.length, amt: money(dueTotal) }), t('paySalariesShort'), 'primary'))) return;
+      busy(payAll, true);
+      try {
+        const rows = due.map((c) => ({ business_id: biz.id, kind: 'salary', amount: Number(c.salary), day: inMonth ? today : m, collector_id: c.id }));
+        const { data, error } = await sb.from('expenses').insert(rows).select('id');
+        if (error) throw error;
+        again();
+        toast(t('salariesPaid', { n: rows.length }), 'good', { label: t('undoAction'), fn: async () => {
+          const r = await sb.from('expenses').delete().in('id', data.map((x) => x.id));
+          if (r.error) return fail(r.error);
+          again();
+        } });
+      } catch (err) { fail(err); busy(payAll, false); }
+    });
+    const salaryCard = h('section', { class: 'card stack salary-card' },
+      h('div', { class: 'row between' }, h('h3', null, t('salariesTitle')), salaried.length ? h('strong', { class: 'amount' }, money(sum(salaried, (c) => c.salary))) : null),
+      salaried.length
+        ? h('div', { class: 'stack tight' }, salaried.map((c) => h('div', { class: 'row between sal-row' },
+          h('span', null, c.name),
+          h('span', { class: 'row' }, h('strong', { class: 'amount' }, money(c.salary)), h('span', { class: `pill ${paidIds.has(c.id) ? 'paid' : 'unpaid'}` }, paidIds.has(c.id) ? t('salaryPaid') : t('salaryDue'))))))
+        : h('p', { class: 'muted small' }, t('salaryHint')),
+      due.length ? payAll : salaried.length ? h('p', { class: 'muted small' }, `✓ ${t('salariesAllPaid')}`) : h('button', { type: 'button', class: 'btn ghost block', onclick: () => go('collectors') }, icon('people'), t('salarySetup')));
     render(head(t('costsTitle'), monthSwitch(again), 'more'),
       h('div', { class: 'cols' },
         h('div', { class: 'stack' },
@@ -3947,6 +4081,7 @@
             h('small', null, t('profitMonth')),
             h('div', { class: 'hero-num' }, money(collected - costs)),
             h('div', { class: 'row between' }, h('span', null, t('ifAllPay')), h('strong', { class: 'amount' }, money(billed - costs)))),
+          salaryCard,
           h('section', { class: 'card flush' },
             stat(t('collectedTotal'), money(collected), 'ok'),
             stat(t('costsTotal'), money(costs), costs > 0 ? 'bad' : ''),
@@ -3972,6 +4107,7 @@
             if (!(amount > 0)) return toast(t('required'), 'bad');
             const row = { business_id: biz.id, kind: d.kind, amount, day: d.day || (inMonth ? today : m) };
             if (d.kind === 'diesel' && num(d.liters) > 0) row.liters = num(d.liters);
+            if (d.kind === 'salary' && d.member) row.collector_id = d.member;
             if (clean(d.note, 200)) row.note = await V.enc(state.bk, { t: clean(d.note, 200) });
             busy(save, true);
             try {
@@ -3980,16 +4116,16 @@
               toast(t('saved'), 'good'); again();
             } catch (err) { fail(err); } finally { busy(save, false); }
           } },
-            h('h3', null, t('addCost')), kind,
+            h('h3', null, t('addCost')), kind, whoField,
             h('div', { class: 'grid2' },
-              field(t('amount'), input('amount', { type: 'number', step: '0.01', min: '0', inputmode: 'decimal' })),
+              field(t('amount'), amountInp),
               field(t('date'), input('day', { type: 'date', value: inMonth ? today : m, min: m, max: monthDate(shiftMonth(state.month, 1)) }))),
             litersField,
             field(t('note'), input('note', { maxlength: 200 })),
             save),
           list.length ? h('section', { class: 'card flush' }, h('h3', { class: 'card-title' }, t('costsList')),
             list.map((x) => h('div', { class: 'item static' },
-              h('div', { class: 'grow' }, h('strong', null, t(`cost_${x.kind}`)),
+              h('div', { class: 'grow' }, h('strong', null, x.collector_id ? `${t(`cost_${x.kind}`)}${sep()}${memberName(x.collector_id)}` : t(`cost_${x.kind}`)),
                 h('small', { class: 'muted' }, [dateLabel(x.day), x.liters ? `${Number(x.liters)} L` : null, x.text].filter(Boolean).join(sep()))),
               h('div', { class: 'end-col' }, h('strong', { class: 'amount' }, money(x.amount)),
                 h('button', { type: 'button', class: 'link bad', onclick: async () => {
@@ -3997,7 +4133,7 @@
                   if (error) return fail(error);
                   again();
                   toast(t('costRemoved'), null, { label: t('undoAction'), fn: async () => {
-                    const back = { business_id: x.business_id, kind: x.kind, amount: x.amount, day: x.day, liters: x.liters, note: x.note };
+                    const back = { business_id: x.business_id, kind: x.kind, amount: x.amount, day: x.day, liters: x.liters, note: x.note, collector_id: x.collector_id };
                     const r = await sb.from('expenses').insert(back);
                     if (r.error) return fail(r.error);
                     again();
@@ -4323,14 +4459,15 @@
 
   async function meterSheet(p) {
     const owner = state.mode === 'owner';
+    const reads = canRead() && p.billing_type === 'metered';
     const m = monthDate(state.month);
     const [billsRes, rdRes] = await Promise.all([
-      sb.from('bills').select(`*, payments(${PAY})`).eq('subscriber_id', p.id).order('month', { ascending: false }).limit(12),
-      owner && p.billing_type === 'metered' ? sb.from('readings').select('id, month, value').eq('subscriber_id', p.id).lte('month', m).order('month', { ascending: false }).limit(2) : Promise.resolve({ data: [] })
+      canCollect() ? sb.from('bills').select(`*, payments(${PAY})`).eq('subscriber_id', p.id).order('month', { ascending: false }).limit(12) : Promise.resolve({ data: [] }),
+      reads ? readingsSource([p.id], m) : Promise.resolve({ data: [], billed: new Set() })
     ]);
     if (billsRes.error) throw billsRes.error;
-    if (rdRes.error) throw rdRes.error;
     const bills = billsRes.data || [];
+    const locked = !owner && rdRes.billed.has(p.id);
     const cur = rdRes.data.find((r) => r.month === m);
     const prevRow = rdRes.data.find((r) => r.month !== m);
     const prev = prevRow ? Number(prevRow.value) : Number(p.initial_reading) || 0;
@@ -4339,7 +4476,8 @@
     let close = () => {};
     const reopen = () => { close(); meterSheet(p).catch(fail); };
     let readBox = null;
-    if (owner && p.billing_type === 'metered') {
+    if (reads && locked) readBox = h('p', { class: 'notice-bar' }, `🔒 ${t('lockedBilled')}`);
+    else if (reads) {
       const inp = input('reading', { type: 'number', step: '0.1', min: '0', inputmode: 'decimal', value: cur ? Number(cur.value) : '', placeholder: String(prev), class: 'reading-input' });
       const diff = h('small', { class: 'muted' }, `${t('prev')}: ${prev}`);
       inp.addEventListener('input', () => {
@@ -4365,7 +4503,7 @@
         h('div', { class: 'row read-row' }, inp, cam), diff, save);
     }
     const chart = usageChart(bills);
-    const meterNow = p.billing_type === 'metered' && owner ? (cur ? Number(cur.value) : prev) : null;
+    const meterNow = reads ? (cur ? Number(cur.value) : prev) : null;
     close = sheet(p.title, h('div', { class: 'stack' },
       h('div', { class: 'wallet meter-hero' },
         h('span', { class: 'wallet-label' }, [placeLine(p), `${p.amps}A${sep()}${typeLabel(p.billing_type)}`].filter(Boolean).join(sep())),
@@ -4373,7 +4511,7 @@
         h('span', { class: 'wallet-sub' }, last ? `${t('lastUse')}${sep()}${monthLabel(last.month)}` : meterNow !== null ? t('meterNow') : t('totalOwed')),
         owedNow > 0 && last ? h('span', { class: 'wallet-owe' }, `${t('totalOwed')}: ${ltr(money(owedNow))}`) : null),
       readBox,
-      chart || h('p', { class: 'muted small' }, t('noHistory')),
+      canCollect() ? chart || h('p', { class: 'muted small' }, t('noHistory')) : null,
       bills.length ? h('h3', { class: 'section-title' }, t('recentBills')) : null,
       bills.length ? h('section', { class: 'card flush' }, bills.slice(0, 3).map((b) => billRow(b, reopen))) : null,
       owner ? h('div', { class: 'grid2' },
@@ -4700,8 +4838,8 @@
       group(t('grpAccount'), state.subs.length ? menuRow(t('switchToSubscriber'), null, () => { state.mode = 'subscriber'; go('mybills'); }, 'home') : null);
     } else if (state.mode === 'collector') {
       group(t('grpGenerator'),
-        menuRow(state.business.name, state.role.name, null, 'bolt'),
-        menuRow(t('round'), t('roundShort'), () => go('round'), 'people'));
+        menuRow(state.business.name, [state.role.name, roleText(state.role)].filter(Boolean).join(sep()), null, 'bolt'),
+        canCollect() ? menuRow(t('round'), t('roundShort'), () => go('round'), 'people') : null);
       group(t('grpAccount'), state.subs.length ? menuRow(t('switchToSubscriber'), null, () => { state.mode = 'subscriber'; go('mybills'); }, 'home') : null);
     } else {
       group(t('grpMine'),
@@ -4709,7 +4847,7 @@
         menuRow(t('addGenerator'), t('addGeneratorShort'), viewEnterCode, 'plus'));
       group(t('grpAccount'),
         state.ownBusiness ? menuRow(t('switchToOwner'), null, () => { state.mode = 'owner'; go('home'); }, 'bolt') : null,
-        state.roles.length ? menuRow(t('switchToCollector'), null, () => { state.mode = 'collector'; go('collect'); }, 'check') : null);
+        state.roles.length ? menuRow(t('switchToCollector'), null, () => { state.mode = 'collector'; applyMode(); go(defaultRoute()); }, 'check') : null);
     }
     group(t('grpSettings'),
       pushStatus() !== 'none' ? menuRow(t('notifications'), pushLabel(), () => togglePush(viewMore), 'bell') : null,
