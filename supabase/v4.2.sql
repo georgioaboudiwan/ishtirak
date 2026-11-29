@@ -71,3 +71,102 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.owner_overview(date) from public, anon;
 grant execute on function public.owner_overview(date) to authenticated;
+
+-- Flexible billing periods.
+-- cycle_day: the day each billing period starts (1 = calendar month). A bill is labelled with the month its period
+-- ends in: with cycle_day 15 the November bill covers 15 Oct to 14 Nov. A subscriber can have their own cycle_day.
+-- prorate: charge the fixed / flat part only for the days a subscriber was connected in the period.
+alter table public.businesses add column if not exists cycle_day smallint not null default 1 check (cycle_day between 1 and 28);
+alter table public.businesses add column if not exists prorate boolean not null default false;
+grant insert (cycle_day, prorate), update (cycle_day, prorate), select (cycle_day, prorate) on public.businesses to authenticated;
+
+alter table public.subscribers add column if not exists cycle_day smallint check (cycle_day between 1 and 28);
+alter table public.subscribers add column if not exists start_date date;
+alter table public.subscribers add column if not exists end_date date;
+alter table public.subscribers drop constraint if exists subscribers_dates_order;
+alter table public.subscribers add constraint subscribers_dates_order check (end_date is null or start_date is null or end_date >= start_date);
+grant insert (cycle_day, start_date, end_date), update (cycle_day, start_date, end_date), select (cycle_day, start_date, end_date) on public.subscribers to authenticated;
+
+alter table public.bills add column if not exists period_start date;
+alter table public.bills add column if not exists period_end date;
+alter table public.bills add column if not exists days smallint;
+alter table public.bills add column if not exists full_days smallint;
+grant select (period_start, period_end, days, full_days) on public.bills to authenticated;
+
+create or replace function public.generate_bills(p_business uuid, p_month date)
+ returns jsonb language plpgsql security definer set search_path to '' as $function$
+declare
+  t public.tariffs%rowtype;
+  z public.businesses%rowtype;
+  s record;
+  v_curr numeric(12,2);
+  v_prev numeric(12,2);
+  v_kwh numeric(12,2);
+  v_amount numeric(12,2);
+  v_fixed numeric(12,2);
+  v_existing public.bills%rowtype;
+  v_day int; v_start date; v_end date; v_from date; v_to date; v_svc date; v_full int; v_days int; v_f numeric;
+  created int := 0; updated int := 0; missing int := 0; locked int := 0; invalid int := 0; outside int := 0;
+begin
+  if not private.is_business_owner(p_business) then
+    raise exception 'not_allowed' using errcode = '42501';
+  end if;
+  p_month := date_trunc('month', p_month)::date;
+  select * into z from public.businesses where id = p_business;
+  select * into t from public.tariffs where business_id = p_business and month = p_month;
+  if not found then
+    raise exception 'tariff_missing' using errcode = 'P0001';
+  end if;
+
+  for s in select * from public.subscribers where business_id = p_business and status <> 'pending'
+      and (active or (end_date is not null and end_date >= (p_month - interval '1 month')::date)) loop
+    v_day := coalesce(s.cycle_day, z.cycle_day, 1);
+    if v_day = 1 then
+      v_start := p_month; v_end := (p_month + interval '1 month')::date - 1;
+    else
+      v_start := (p_month - interval '1 month')::date + (v_day - 1); v_end := p_month + (v_day - 2);
+    end if;
+    v_full := v_end - v_start + 1;
+    v_svc := coalesce(s.start_date, case when z.prorate then (coalesce(s.accepted_at, s.created_at) at time zone 'Asia/Beirut')::date end);
+    if (v_svc is not null and v_svc > v_end) or (s.end_date is not null and s.end_date < v_start) then outside := outside + 1; continue; end if;
+    if not s.active and s.end_date is null then continue; end if;
+    v_from := greatest(v_start, coalesce(v_svc, v_start));
+    v_to := least(v_end, coalesce(s.end_date, v_end));
+    v_days := case when z.prorate then v_to - v_from + 1 else v_full end;
+    v_f := v_days::numeric / v_full;
+
+    v_curr := null; v_prev := null; v_kwh := null;
+    if s.billing_type = 'metered' then
+      select value into v_curr from public.readings where subscriber_id = s.id and month = p_month;
+      if v_curr is null then missing := missing + 1; continue; end if;
+      select value into v_prev from public.readings where subscriber_id = s.id and month < p_month order by month desc limit 1;
+      v_prev := coalesce(v_prev, s.initial_reading);
+      v_kwh := v_curr - v_prev;
+      if v_kwh < 0 then invalid := invalid + 1; continue; end if;
+      v_fixed := s.amps * t.fixed_fee_per_amp * v_f;
+      v_amount := round(v_kwh * t.kwh_price + v_fixed, 2);
+    else
+      v_fixed := t.flat_amp_price;
+      v_amount := round(s.amps * t.flat_amp_price * v_f, 2);
+    end if;
+
+    select * into v_existing from public.bills where subscriber_id = s.id and month = p_month;
+    if found then
+      if v_existing.paid_amount > 0 then locked := locked + 1; continue; end if;
+      update public.bills set billing_type = s.billing_type, amps = s.amps, prev_reading = v_prev, curr_reading = v_curr,
+        kwh = v_kwh, kwh_price = case when s.billing_type = 'metered' then t.kwh_price end,
+        fixed_fee = v_fixed, amount = v_amount + v_existing.extra,
+        period_start = v_from, period_end = v_to, days = v_days, full_days = v_full
+      where id = v_existing.id;
+      updated := updated + 1;
+    else
+      insert into public.bills (business_id, subscriber_id, month, billing_type, amps, prev_reading, curr_reading, kwh, kwh_price, fixed_fee, amount,
+        period_start, period_end, days, full_days)
+      values (p_business, s.id, p_month, s.billing_type, s.amps, v_prev, v_curr, v_kwh,
+        case when s.billing_type = 'metered' then t.kwh_price end, v_fixed, v_amount, v_from, v_to, v_days, v_full);
+      created := created + 1;
+    end if;
+  end loop;
+
+  return jsonb_build_object('created', created, 'updated', updated, 'missing_reading', missing, 'locked', locked, 'invalid_reading', invalid, 'outside_period', outside);
+end $function$;

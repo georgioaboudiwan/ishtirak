@@ -124,7 +124,8 @@
     fwd: 'M9 5l7 7-7 7',
     qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 20h2M20 14v2',
     grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
-    wallet: 'M4 7h15a1 1 0 0 1 1 1v11H4zM4 7V6a2 2 0 0 1 2-2h10v3M16 13.5h.01'
+    wallet: 'M4 7h15a1 1 0 0 1 1 1v11H4zM4 7V6a2 2 0 0 1 2-2h10v3M16 13.5h.01',
+    calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'
   };
 
   function icon(name, cls) {
@@ -928,7 +929,7 @@
         h('h3', { class: 'card-title' }, x.name, here ? h('span', { class: 'badge' }, t('siteHere')) : todo ? h('span', { class: 'badge' }, todo) : null),
         x.area ? h('p', { class: 'muted small pad' }, x.area) : null,
         stat(t('siteSubs'), cap ? `${x.subs}${sep()}${x.amps}/${cap} A (${pct(Number(x.amps), cap)})` : `${x.subs}${sep()}${x.amps} A`, cap && Number(x.amps) > cap ? 'bad' : ''),
-        stat(t('collectedOf'), `${money(x.collected)} / ${money(x.billed)} (${pct(Number(x.collected), Number(x.billed))})`, 'ok'),
+        stat(t('collectedOfBilled'), `${money(x.collected)} / ${money(x.billed)} (${pct(Number(x.collected), Number(x.billed))})`, 'ok'),
         Number(x.open_total) > 0 ? stat(t('siteUnpaid', { n: x.open_count }), money(x.open_total), 'bad') : null,
         stat(t('costsTotal'), money(x.costs)),
         Number(x.liters) > 0 && Number(x.kwh) > 0 ? stat(t('kwhPerLiter'), (Number(x.kwh) / Number(x.liters)).toFixed(1)) : null,
@@ -944,7 +945,7 @@
           rows.length > 1 ? h('section', { class: `hero-card ${collected - costs >= 0 ? 'clear' : ''}` },
             h('small', null, t('sitesProfit', { n: rows.length })),
             h('div', { class: 'hero-num' }, money(collected - costs)),
-            h('div', { class: 'row between' }, h('span', null, t('collectedOf')), h('strong', { class: 'amount' }, `${money(collected)} / ${money(billed)}`))) : null,
+            h('div', { class: 'row between' }, h('span', null, t('collectedOfBilled')), h('strong', { class: 'amount' }, `${money(collected)} / ${money(billed)}`))) : null,
           rows.length > 1 ? h('section', { class: 'card flush' },
             stat(t('costsTotal'), money(costs), costs > 0 ? 'bad' : ''),
             stat(t('siteUnpaidAll'), money(sum('open_total')), sum('open_total') > 0 ? 'bad' : ''),
@@ -1237,17 +1238,29 @@
   function typeLabel(v) { return v === 'metered' ? t('metered') : t('flat'); }
 
   function billDetail(b) {
+    const part = b.days && b.full_days && Number(b.days) < Number(b.full_days) ? ` × ${b.days}/${b.full_days}` : '';
     return ltr(b.billing_type === 'metered'
       ? `${Number(b.kwh)} kWh × ${money(b.kwh_price)} + ${money(b.fixed_fee)}`
-      : `${b.amps}A × ${money(b.fixed_fee)}`);
+      : `${b.amps}A × ${money(b.fixed_fee)}${part}`);
   }
+
+  // Shown only when the bill does not simply cover the whole calendar month.
+  function periodNote(b) {
+    if (!b || !b.period_start || !b.period_end) return '';
+    const partial = b.days && b.full_days && Number(b.days) < Number(b.full_days);
+    const plain = String(b.period_start).slice(8, 10) === '01' && String(b.period_end).slice(0, 7) === String(b.period_start).slice(0, 7) && !partial;
+    if (plain) return '';
+    const range = `${dateLabel(b.period_start)} – ${dateLabel(b.period_end)}`;
+    return partial ? `${range} (${t('daysOf', { d: b.days, n: b.full_days })})` : range;
+  }
+
 
   function billMessage(b, p) {
     const biz = state.business;
     const old = debtBefore(b.subscriber_id, b.month);
     return [
       t('billMsg', {
-        biz: biz.name, month: monthLabel(b.month), name: p.info.name || '', detail: billDetail(b), total: money(b.amount),
+        biz: biz.name, month: periodNote(b) ? `${monthLabel(b.month)} (${periodNote(b)})` : monthLabel(b.month), name: p.info.name || '', detail: billDetail(b), total: money(b.amount),
         lbp: lbp(b.amount, biz.lbp_rate), paid: money(b.paid_amount), rem: money(owed(b))
       }),
       old > 0 ? t('billMsgOld', { old: money(old), all: money(old + owed(b)) }) : '',
@@ -1387,7 +1400,7 @@
     const photoSlot = h('div', { class: 'photo-slot' });
     close = sheet(p ? p.title : t('bill'), h('div', { class: 'stack' },
       h('div', { class: 'summary' },
-        h('small', { class: 'muted' }, monthLabel(b.month)), h('div', null, billDetail(b)),
+        h('small', { class: 'muted' }, [monthLabel(b.month), periodNote(b)].filter(Boolean).join(sep())), h('div', null, billDetail(b)),
         h('div', { class: 'row between' }, h('span', null, t('total')), h('strong', null, ltr(money(b.amount)), `${sep()}${lbp(b.amount, rate)} ${t('lbpUnit')}`)),
         line(t('remaining'), money(rem), `amount ${rem > 0 ? 'bad' : 'ok'}`),
         old > 0 ? line(t('oldUnpaid'), money(old), 'amount bad') : null,
@@ -1470,7 +1483,7 @@
     const hx = rtl ? W - pad - 72 : pad + 72;
     txt(biz.name, hx, 70, 700, 30, '#111820', start);
     txt([biz.phone, biz.area].filter(Boolean).join('  ·  '), hx, 100, 400, 17, '#5d6877', start);
-    txt(t('rcTitle'), E, 66, 700, 24, '#111820', end);
+    txt(t('receiptTitle'), E, 66, 700, 24, '#111820', end);
     txt(`№ ${receiptNo(pay)}`, E, 96, 500, 17, '#5d6877', end);
     let y = 128;
     g.fillStyle = '#1b2430'; g.fillRect(pad, y, inner, 3);
@@ -1843,6 +1856,7 @@
       const notes = [t('generated', { n: data.created + data.updated })];
       if (data.missing_reading) notes.push(t('missingReadings', { n: data.missing_reading }));
       if (data.invalid_reading) notes.push(t('invalidReadings', { n: data.invalid_reading }));
+      if (data.outside_period) notes.push(t('outsidePeriod', { n: data.outside_period }));
       toast(notes.join(sep()), data.missing_reading || data.invalid_reading ? 'warn' : 'good');
       after();
     } catch (err) {
@@ -1872,7 +1886,27 @@
       const latestOf = (bd) => offRows.find((o) => o.band === bd && o.month < m);
       const rate = Number(biz.lbp_rate) || 0;
       const band = segmented('band', [['low', t('bandLow')], ['high', t('bandHigh')]], biz.band || 'low');
-      const officialVal = current && current.official_kwh_lbp ? current.official_kwh_lbp : offMap.has(biz.band || 'low') ? offMap.get(biz.band || 'low').kwh_lbp : '';
+      // A period like 15 Oct – 14 Nov uses October's price for 17 days and November's for 14.
+      const cd = Number(biz.cycle_day) || 1;
+      const prevM = monthDate(shiftMonth(state.month, -1));
+      const blendOf = (bd) => {
+        if (cd === 1) return null;
+        const a = offRows.find((o) => o.band === bd && o.month === prevM);
+        const b = offRows.find((o) => o.band === bd && o.month === m);
+        if (!a || !b) return null;
+        const [y, mo] = prevM.split('-').map(Number);
+        const dp = new Date(y, mo, 0).getDate() - cd + 1; const dc = cd - 1;
+        return { value: Math.round((Number(a.kwh_lbp) * dp + Number(b.kwh_lbp) * dc) / (dp + dc)), a, b, dp, dc };
+      };
+      const blendNote = h('small', { class: 'muted' });
+      const showBlend = (bd) => {
+        const x = blendOf(bd);
+        blendNote.textContent = x ? t('officialBlend', { a: monthLabel(x.a.month), dp: x.dp, va: Math.round(x.a.kwh_lbp).toLocaleString('en-US'), b: monthLabel(x.b.month), dc: x.dc, vb: Math.round(x.b.kwh_lbp).toLocaleString('en-US') }) : '';
+        blendNote.hidden = !x;
+        return x;
+      };
+      const firstBlend = blendOf(biz.band || 'low');
+      const officialVal = current && current.official_kwh_lbp ? current.official_kwh_lbp : firstBlend ? firstBlend.value : offMap.has(biz.band || 'low') ? offMap.get(biz.band || 'low').kwh_lbp : '';
       const official = input('official_kwh_lbp', { type: 'number', step: '1', min: '0', inputmode: 'numeric', value: officialVal });
       const kwhInput = input('kwh_price', { type: 'number', step: '0.0001', min: '0', inputmode: 'decimal', value: seed ? seed.kwh_price : '' });
       const offNote = h('small', { class: 'muted' });
@@ -1892,10 +1926,12 @@
       };
       band.addEventListener('change', () => {
         const v = band.querySelector('input:checked').value;
-        if (offMap.has(v)) { official.value = offMap.get(v).kwh_lbp; check(); }
+        const x = showBlend(v);
+        if (x) { official.value = x.value; check(); } else if (offMap.has(v)) { official.value = offMap.get(v).kwh_lbp; check(); }
         showLast();
       });
       showLast();
+      showBlend(biz.band || 'low');
       official.addEventListener('input', check);
       kwhInput.addEventListener('input', check);
       check();
@@ -1923,6 +1959,7 @@
         field(t('area'), band),
         field(t('officialKwh'), official),
         lastSlot,
+        blendNote,
         offNote,
         h('h4', null, t('meteredSubs')),
         h('div', { class: 'grid2' },
@@ -1951,6 +1988,76 @@
       meterRow,
       h('label', { class: 'check' }, input('sms', { type: 'checkbox', checked: !!base.sms }), h('span', null, t('smsPref')))
     ];
+  }
+
+  function periodFields(base) {
+    const biz = state.business;
+    const day = Number(biz.cycle_day) || 1;
+    const own = h('select', { name: 'cycle_day', class: 'bld-select' },
+      h('option', { value: '' }, t('sameAsGen', { d: day })),
+      Array.from({ length: 28 }, (_, i) => h('option', { value: String(i + 1), selected: Number(base.cycle_day) === i + 1 }, t('dayN', { d: i + 1 }))));
+    const open = !!(base.cycle_day || base.start_date || base.end_date);
+    return h('details', { class: 'period-box', open },
+      h('summary', null, t('periodSub')),
+      h('div', { class: 'stack tight' },
+        field(t('ownCycle'), own, t('ownCycleHint')),
+        h('div', { class: 'grid2' },
+          field(t('startDate'), input('start_date', { type: 'date', value: base.start_date || '' })),
+          field(t('endDate'), input('end_date', { type: 'date', value: base.end_date || '' }))),
+        h('small', { class: 'muted' }, biz.prorate ? t('periodDatesHintDays') : t('periodDatesHintFull'))));
+  }
+
+  function readPeriod(d, leaving) {
+    const cd = d.cycle_day ? parseInt(d.cycle_day, 10) : null;
+    const start = d.start_date || null;
+    let end = d.end_date || null;
+    if (leaving && !end && state.business.prorate) end = new Date().toISOString().slice(0, 10);
+    if (cd !== null && !(cd >= 1 && cd <= 28)) { toast(t('required'), 'bad'); return null; }
+    if (start && end && end < start) { toast(t('endBeforeStart'), 'bad'); return null; }
+    return { cycle_day: cd, start_date: start, end_date: end };
+  }
+
+  function periodSheet() {
+    const biz = state.business;
+    const day = h('select', { name: 'cycle_day', class: 'bld-select' },
+      Array.from({ length: 28 }, (_, i) => h('option', { value: String(i + 1), selected: (Number(biz.cycle_day) || 1) === i + 1 }, i === 0 ? t('dayOne') : t('dayN', { d: i + 1 }))));
+    const mode = segmented('prorate', [['full', t('prorateFull')], ['days', t('prorateDays')]], biz.prorate ? 'days' : 'full');
+    const example = h('p', { class: 'muted small' });
+    const show = () => {
+      const d = Number(day.value) || 1;
+      const m = monthDate(state.month);
+      const [y, mo] = m.split('-').map(Number);
+      const s0 = d === 1 ? new Date(Date.UTC(y, mo - 1, 1)) : new Date(Date.UTC(y, mo - 2, d));
+      const e0 = d === 1 ? new Date(Date.UTC(y, mo, 0)) : new Date(Date.UTC(y, mo - 1, d - 1));
+      example.textContent = t('periodExample', { month: monthLabel(m), from: dateLabel(s0.toISOString().slice(0, 10)), to: dateLabel(e0.toISOString().slice(0, 10)) });
+    };
+    day.addEventListener('change', show);
+    show();
+    const save = h('button', { type: 'submit', class: 'btn primary block' }, t('save'));
+    const close = sheet(t('periodTitle'), h('form', { class: 'stack', novalidate: true, onsubmit: async (e) => {
+      e.preventDefault();
+      const d = formData(e.target);
+      const cd = parseInt(d.cycle_day, 10);
+      if (!(cd >= 1 && cd <= 28)) return toast(t('required'), 'bad');
+      if (cd !== (Number(biz.cycle_day) || 1) && !(await confirmBox(t('periodChangeConfirm'), t('save')))) return;
+      busy(save, true);
+      try {
+        const { data, error } = await sb.from('businesses').update({ cycle_day: cd, prorate: d.prorate === 'days' }).eq('id', biz.id).select().single();
+        if (error) throw error;
+        setOwnBiz(data); close(); toast(t('saved'), 'good'); viewMore();
+      } catch (err) { fail(err); } finally { busy(save, false); }
+    } },
+      field(t('periodStart'), day),
+      example,
+      field(t('prorateLabel'), mode),
+      h('small', { class: 'muted' }, t('prorateHint')),
+      h('small', { class: 'muted' }, t('periodPerSubHint')),
+      save));
+  }
+
+  function periodLabel(biz) {
+    const d = Number(biz.cycle_day) || 1;
+    return [d === 1 ? t('dayOne') : t('dayN', { d }), biz.prorate ? t('prorateDays') : t('prorateFull')].join(sep());
   }
 
   async function ownerNote(s) {
@@ -2123,6 +2230,9 @@
           enc: await V.enc(sk, next), oenc: await ownerNote(s),
           amps: s.amps, billing_type: s.metered ? 'metered' : 'flat', initial_reading: s.init, active: isNew ? true : !!d.active
         };
+        const per = readPeriod(d, !isNew && base.active && !d.active);
+        if (!per) return;
+        Object.assign(row, per);
         if (isNew) {
           const res = await sb.from('subscribers').insert(Object.assign({ business_id: state.business.id, wk: await V.enc(state.bk, { k: sk }) }, row)).select().single();
           if (res.error) throw res.error;
@@ -2139,6 +2249,7 @@
       personFields(info, true),
       subscriptionFields(base, info),
       !isNew ? h('label', { class: 'check' }, input('active', { type: 'checkbox', checked: base.active }), t('activeSub')) : null,
+      periodFields(base),
       save);
     const close = sheet(isNew ? t('addSubscriber') : t('editSubscriber'), form);
   }
@@ -2812,6 +2923,7 @@
                 h('span', { class: 'row' }, h('strong', { class: 'amount' }, money(b.amount)), h('span', { class: `pill ${b.status}` }, t(b.status)))),
               h('div', { class: 'stack tight detail' },
                 b.billing_type === 'metered' ? h('small', null, t('readingLine', { prev: Number(b.prev_reading), curr: Number(b.curr_reading) })) : null,
+                periodNote(b) ? h('small', { class: 'muted' }, periodNote(b)) : null,
                 h('small', null, billDetail(b)),
                 h('small', { class: 'muted' }, `≈ ${lbp(b.amount, biz.lbp_rate)} ${t('lbpUnit')}`),
                 (b.payments || []).map((p) => h('small', { class: 'ok' }, `✓ ${payText(p)}${sep()}${t(p.method)}${sep()}${dateLabel(p.paid_at)}`)),
@@ -5058,6 +5170,7 @@
         }, 'tag'),
         menuRow(t('tabNotices'), t('noticesShort'), () => go('notices'), 'power'),
         menuRow(t('qrStickers'), t('qrStickersShort'), async () => stickersFor(await loadPeople()), 'qr'),
+        menuRow(t('periodTitle'), periodLabel(biz), periodSheet, 'calendar'),
         menuRow(t('reminders'), reminderLabel(biz.reminder_days ?? 7), reminderSheet, 'bell'),
         menuRow(t('costsTitle'), t('costsShort'), () => go('costs'), 'wrench'));
       group(t('grpTeam'),
