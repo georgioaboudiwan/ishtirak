@@ -972,3 +972,77 @@ body.has-nav #dock { background: color-mix(in srgb, var(--panel) 78%, transparen
 .pay-box { background: var(--sunk); border: 1px dashed var(--line-strong); }
 .pay-code { color: var(--amber-text); }
 .period-box { background: var(--panel); }
+
+/* New home layout (redesign) */
+.home-money { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; text-align: start; border: 0; width: 100%; cursor: pointer; }
+.hm-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.hm-pct { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: rgb(255 255 255 / .14); color: var(--hero-ink); }
+.hm-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.home-money .wallet-total { font-size: 38px; }
+.hm-split { display: flex; height: 10px; border-radius: 99px; overflow: hidden; gap: 3px; margin-top: 2px; }
+.hm-split i { display: block; border-radius: 99px; min-width: 4px; }
+.hm-split .seg-rest { background: rgb(255 255 255 / .18); }
+.hm-legend { display: flex; gap: 14px; font-size: 12.5px; flex-wrap: wrap; }
+.hm-legend b { color: var(--hero-ink); }
+.home-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tile-btn { display: flex; flex-direction: column; gap: 6px; align-items: stretch; text-align: start; padding: 12px 14px; border: 0; cursor: pointer; }
+.tb-lb { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.tb-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.tb-v { font-size: 20px; text-align: start; }
+.tb-s { font-size: 12.5px; }
+.next-step { display: flex; align-items: center; gap: 12px; padding: 12px 14px; text-align: start; border: 0; width: 100%; cursor: pointer; background: var(--amber-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 35%, transparent); }
+.row-ic.amber { background: var(--amber); color: var(--amber-ink); }
+.ns-tx { min-width: 0; display: flex; flex-direction: column; }
+.ns-k { color: var(--amber-text); font-weight: 600; }
+.ns-go { color: var(--amber-text); font-weight: 700; flex: none; }
+.done-row { display: flex; align-items: center; gap: 10px; padding: 14px; }
+.sec-row { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
+.sec-row .section-title { padding: 0; }
+.home-money { background: radial-gradient(85% 120% at 100% 0%, rgb(255 176 32 / .22), transparent 55%), radial-gradient(60% 90% at 0% 100%, rgb(255 138 31 / .10), transparent 60%), linear-gradient(160deg, #1a1f29, #0f131a); box-shadow: var(--shadow-lift), inset 0 0 0 1px rgb(255 255 255 / .06); }
+.home-money .hm-split { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08); }
+
+/* New bottom bar with centre + button */
+body.nav-fab #dock { display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; }
+body.nav-fab #dock .lens { display: none; }
+.tab.fab { flex: none; align-self: center; justify-self: center; width: 52px; height: 52px; border-radius: 16px; background: var(--amber); color: var(--amber-ink); display: grid; place-items: center; box-shadow: 0 8px 20px -6px rgb(255 160 20 / .6); }
+.tab.fab .ic { width: 26px; height: 26px; stroke: var(--amber-ink); stroke-width: 2.4; }
+.tab.fab:active { transform: scale(.94); }
+.qa-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.qa-big { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; text-align: start; padding: 16px; border: 0; border-radius: 18px; background: var(--panel); box-shadow: var(--shadow); color: var(--ink); min-height: 104px; cursor: pointer; }
+.qa-big.pri { background: var(--amber); color: var(--amber-ink); box-shadow: none; }
+.qa-big > .ic { width: 26px; height: 26px; color: var(--amber-text); stroke: currentColor; }
+.qa-big.pri > .ic { color: var(--amber-ink); }
+.qa-bt { display: flex; flex-direction: column; gap: 2px; }
+.qa-bt strong { font-size: 16px; }
+.qa-bt small { font-size: 12.5px; color: var(--muted); }
+.qa-big.pri .qa-bt small { color: var(--amber-ink); opacity: .78; }
+
+/* Subscribers grouped by building */
+.av-wrap { position: relative; flex: none; display: inline-flex; }
+.pdot { position: absolute; bottom: -1px; inset-inline-start: -1px; width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
+.pdot.ok { background: var(--good); }
+.pdot.bad { background: var(--bad); }
+.pdot.cut { background: var(--faint); }
+
+/* Subscriber profile */
+.prof-head { display: flex; align-items: center; gap: 14px; }
+.prof-head .avatar { width: 56px; height: 56px; border-radius: 18px; font-size: 22px; }
+.prof-name { font-size: 20px; line-height: 1.3; }
+.prof-owed { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.prof-owed .amount { font-size: 22px; }
+.prof-h4 { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.prof-more summary { cursor: pointer; font-weight: 600; min-height: 38px; display: flex; align-items: center; color: var(--muted); }
+.prof-more[open] summary { margin-bottom: 8px; }
+.prof-more .grid2 { margin-top: 8px; }
+.dot-static { position: static; box-shadow: none; flex: none; }
+.sub-row { padding-inline-start: 28px; }
+
+/* Billing step tracker */
+.bsteps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-bottom: 4px; }
+.bstep { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; padding: 2px 0; min-width: 0; }
+.bstep-n { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--panel); box-shadow: var(--shadow); color: var(--muted); font-family: var(--font-num); }
+.bstep.done .bstep-n { background: var(--good-soft); color: var(--good); box-shadow: none; }
+.bstep.now .bstep-n { background: var(--amber); color: var(--amber-ink); box-shadow: 0 0 0 4px var(--amber-soft); }
+.bstep.now { color: var(--amber-text); font-weight: 600; }
+.bstep-l { font-size: 11px; text-align: center; line-height: 1.2; }
+.bstep .bstep-n .ic { width: 16px; height: 16px; stroke: currentColor; }

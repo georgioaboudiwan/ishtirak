@@ -415,10 +415,10 @@
 
   $langs.forEach((b) => b.addEventListener('click', switchLang));
 
-  const ownerTabs = [['home', 'tabHome', 'home'], ['people', 'tabPeople', 'people'], ['bills', 'tabBills', 'bills'], ['more', 'tabMore', 'more']];
+  const ownerTabs = [['home', 'tabToday', 'home'], ['bills', 'tabBilling', 'bills'], ['fab'], ['people', 'tabPeople', 'people'], ['costs', 'tabMoney', 'cash']];
   const subTabs = [['mybills', 'tabBills', 'bills'], ['subnotices', 'tabNotices', 'bell'], ['more', 'tabMore', 'more']];
   const collectorTabs = [['collect', 'tabCollect', 'bills'], ['today', 'tabToday', 'check'], ['more', 'tabMore', 'more']];
-  const parents = { readings: 'home', notices: 'more', invite: 'more', collectors: 'more', reports: 'more', round: 'bills', late: 'home', costs: 'more', logs: 'more', sites: 'more', admin: 'more' };
+  const parents = { readings: 'home', notices: 'more', invite: 'more', collectors: 'more', reports: 'more', round: 'bills', late: 'home', logs: 'more', sites: 'more', admin: 'more' };
   const PAY = 'id, bill_id, amount, method, note, paid_at, collector_id, lbp_amount, lbp_rate';
 
   const $lens = h('span', { class: 'lens', 'aria-hidden': 'true' });
@@ -427,20 +427,47 @@
   function drawNav(show) {
     const list = show === false || !state.user ? null : state.mode === 'owner' && state.bk ? ownerTabs : state.mode === 'collector' ? collectorTabs : state.mode === 'subscriber' ? subTabs : null;
     document.body.classList.toggle('has-nav', !!list);
+    const hasFab = !!list && list.some((x) => x[0] === 'fab');
+    document.body.classList.toggle('nav-fab', hasFab);
     navList = list || [];
     if (!list) { $dock.replaceChildren(); $side.replaceChildren(); return; }
     const active = (state.mode === 'collector' && state.route === 'round' ? 'collect' : parents[state.route]) || state.route;
-    const make = () => list.map(([r, k, ic]) => h('button', {
-      type: 'button', class: active === r ? 'tab on' : 'tab', onclick: () => go(r), 'aria-current': active === r ? 'page' : null
-    }, icon(ic), h('span', null, t(k))));
+    const btn = ([r, k, ic]) => (r === 'fab'
+      ? h('button', { type: 'button', class: 'tab fab', onclick: quickAdd, 'aria-label': t('qkTitle') }, icon('plus'))
+      : h('button', { type: 'button', class: active === r ? 'tab on' : 'tab', onclick: () => go(r), 'aria-current': active === r ? 'page' : null }, icon(ic), h('span', null, t(k))));
+    const tabsOnly = list.filter((x) => x[0] !== 'fab');
     $dock.style.setProperty('--n', String(list.length));
-    $dock.replaceChildren($lens, ...make());
-    $side.replaceChildren(...make());
+    $dock.replaceChildren(...(hasFab ? [] : [$lens]), ...list.map(btn));
+    $side.replaceChildren(...tabsOnly.map(btn));
+    if (hasFab) return;
     const idx = list.findIndex(([r]) => r === active);
     requestAnimationFrame(() => {
       $lens.style.opacity = idx < 0 ? '0' : '1';
       if (idx >= 0) $lens.style.transform = `translateX(${(state.lang === 'ar' ? -idx : idx) * 100}%)`;
     });
+  }
+
+  function quickAdd() {
+    const close = sheet(t('qkTitle'), h('div', { class: 'stack' },
+      h('div', { class: 'qa-grid' },
+        qaCard('cash', t('qkPay'), t('qkPaySub'), () => { close(); go('round'); }, true),
+        qaCard('camera', t('qkRead'), t('qkReadSub'), () => { close(); go('readings'); }),
+        qaCard('plus', t('qkAdd'), t('qkAddSub'), () => { close(); personForm(null, () => route()); }),
+        qaCard('wrench', t('qkExp'), t('qkExpSub'), () => { close(); go('costs'); })),
+      h('div', { class: 'card flush' },
+        qaRow('power', t('qkNotice'), () => { close(); go('notices'); }),
+        qaRow('check', t('matchTitle'), () => { close(); matchSheet(); }))));
+  }
+
+  function qaCard(ic, title, sub, onclick, pri) {
+    return h('button', { type: 'button', class: `qa-big ${pri ? 'pri' : ''}`, onclick },
+      icon(ic), h('span', { class: 'qa-bt' }, h('strong', null, title), h('small', null, sub)));
+  }
+
+  function qaRow(ic, title, onclick) {
+    return h('button', { type: 'button', class: 'item', onclick },
+      h('span', { class: 'row-ic' }, icon(ic)), h('span', { class: 'grow' }, h('strong', null, title)),
+      h('span', { class: 'chev flip' }, icon('fwd')));
   }
 
   let drag = null;
@@ -458,7 +485,7 @@
   }
 
   $dock.addEventListener('pointerdown', (e) => {
-    if (!navList.length || window.innerWidth >= 900 || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (!navList.length || window.innerWidth >= 900 || document.body.classList.contains('nav-fab') || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const r = $dock.getBoundingClientRect();
     drag = { id: e.pointerId, x0: e.clientX, left: r.left + 6, w: (r.width - 12) / navList.length, n: navList.length, moved: false, pos: 0 };
   });
@@ -1790,28 +1817,44 @@
 
     const genState = noticeKind === 'off' ? 'off' : noticeKind === 'maint' ? 'maint' : 'on';
 
+    const paidCount = bills.data.filter((b) => Number(b.paid_amount) >= Number(b.amount) - 0.004).length;
+    const partialCount = bills.data.filter((b) => Number(b.paid_amount) > 0.004 && Number(b.paid_amount) < Number(b.amount) - 0.004).length;
+    const unpaidCount = Math.max(0, bills.data.length - paidCount - partialCount);
+    const pct = billed > 0 ? Math.round((paid / billed) * 100) : 0;
+    const dieselWarn = upkeep.find((u) => u.kind === 'diesel');
+    const stepNow = cur >= 0 ? steps[cur] : null;
+    const tileBtn = (onclick, dot, label, value, sub) => h('button', { type: 'button', class: 'card tile-btn', onclick },
+      h('span', { class: 'tb-lb' }, h('i', { class: 'tb-dot', style: `background:${dot}` }), label),
+      h('strong', { class: 'amount tb-v' }, value),
+      h('small', { class: 'muted tb-s' }, sub));
     render(
-      head(biz.name, monthSwitch(viewHome)),
-      bills.data.length ? h('section', { class: 'money-card' },
-        walletCard(t('mnCollected'), paid, t('mnOf', { total: ltr(money(billed)) }), '', progressBar(billed > 0 ? paid / billed : 0)),
-        h('div', { class: 'money-stats' },
-          h('button', { type: 'button', class: 'mstat', onclick: () => { state.billFilter = 'unpaid'; go('bills'); } }, h('small', null, t('coLeft')), h('strong', { class: 'amount bad' }, money(billed - paid)), h('span', null, t('coPeople', { n: unpaidPeople }))),
-          h('button', { type: 'button', class: 'mstat', onclick: () => { state.billFilter = 'paid'; go('bills'); } }, h('small', null, t('coPaidPeople')), h('strong', { class: 'amount ok' }, `${bills.data.length - unpaid.length}/${bills.data.length}`), h('span', null, t('coOfBills'))))) : null,
-      h('nav', { class: 'quick', 'aria-label': t('quickActions') },
-        [['qr', t('qaScan'), scanAndOpen], ['camera', t('qaReadings'), () => go('readings')], ['plus', t('qaAdd'), () => personForm(null, viewHome)], ['bills', t('qaReports'), () => go('reports')]]
-          .map(([ic, label, fn]) => h('button', { type: 'button', class: 'qa', onclick: fn }, h('span', { class: 'qa-ic' }, icon(ic)), h('small', null, label)))),
-      h('section', { class: 'card month-steps' },
-        h('div', { class: 'ms-head' }, h('h3', null, t('msTitle', { month: monthLabel(m) })), h('span', { class: 'ms-count' }, t('msCount', { n: steps.filter((x) => x.done).length }))),
-        h('div', { class: 'ms-track', 'aria-hidden': 'true' }, steps.map((x, i) => h('i', { class: x.done ? 'done' : i === cur ? 'now' : '' }))),
-        h('p', { class: 'muted small' }, cur < 0 ? t('todayDoneSub') : t('msHint')),
-        steps.map(stepRow)),
-      alerts.length ? h('h3', { class: 'section-title' }, t('needsYou')) : null,
+      head(biz.name, [h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('tabMore'), onclick: () => go('more') }, icon('more')), monthSwitch(viewHome)]),
+      h('button', { type: 'button', class: 'wallet home-money', onclick: () => { state.billFilter = 'unpaid'; go('bills'); } },
+        h('span', { class: 'hm-top' }, h('span', { class: 'wallet-label' }, t('mnCollected')),
+          bills.data.length ? h('span', { class: 'amount hm-pct' }, `${pct}%`) : null),
+        h('span', { class: 'hm-row' }, h('strong', { class: 'wallet-total amount' }, money(paid)),
+          bills.data.length ? h('span', { class: 'wallet-sub' }, t('mnOf', { total: ltr(money(billed)) })) : null),
+        bills.data.length ? h('span', { class: 'hm-split', role: 'img', 'aria-label': `${paidCount}/${partialCount}/${unpaidCount}` },
+          paidCount ? h('i', { style: `flex:${paidCount};background:var(--good)` }) : null,
+          partialCount ? h('i', { style: `flex:${partialCount};background:var(--amber)` }) : null,
+          unpaidCount ? h('i', { class: 'seg-rest', style: `flex:${unpaidCount}` }) : null)
+          : h('span', { class: 'wallet-sub' }, t('stBillsTodo')),
+        bills.data.length ? h('span', { class: 'hm-legend wallet-sub' },
+          h('span', null, h('b', { class: 'amount' }, String(paidCount)), ' ', t('coPaidShort')),
+          partialCount ? h('span', null, h('b', { class: 'amount' }, String(partialCount)), ' ', t('coPartialShort')) : null,
+          h('span', null, h('b', { class: 'amount' }, String(unpaidCount)), ' ', t('coUnpaidShort'))) : null),
+      h('div', { class: 'home-tiles' },
+        tileBtn(() => { state.billFilter = 'unpaid'; go('bills'); }, 'var(--bad)', t('coLeft'), money(billed - paid), t('coPeople', { n: unpaidPeople })),
+        tileBtn(() => go('readings'), 'var(--amber)', t('cyReadings'), metered.length ? `${readCount}/${metered.length}` : '—', readingsDone ? t('stReadAllDone') : t('tileReadLeft', { n: missingPeople.length })),
+        tileBtn(() => powerSheet(hd.notice, again), genState === 'off' ? 'var(--bad)' : genState === 'maint' ? 'var(--warn)' : 'var(--good)', t('pwTitle'), genState === 'off' ? t('genOff') : genState === 'maint' ? t('genMaint') : (load.cap ? `${Math.round(load.pct * 100)}%` : t('genOn')), load.cap ? ltr(`${load.used} / ${load.cap} A`) : t('genTapToPost')),
+        tileBtn(() => go('costs'), dieselWarn ? 'var(--warn)' : 'var(--good)', t('tileUpkeep'), dieselWarn ? dieselWarn.title : t('tileCostsProfit'), dieselWarn ? dieselWarn.sub : t('tileCostsSub'))),
+      stepNow ? h('button', { type: 'button', class: 'card next-step', onclick: stepNow.open },
+        h('span', { class: 'row-ic amber' }, icon(stepNow.ic)),
+        h('span', { class: 'grow ns-tx' }, h('small', { class: 'ns-k' }, t('nextStepN', { i: cur + 1, n: steps.length })), h('strong', null, stepNow.title), h('small', { class: 'muted' }, stepNow.sub)),
+        h('span', { class: 'amount ns-go' }, stepNow.btn))
+        : h('div', { class: 'card done-row' }, h('span', { class: 'row-ic ok' }, icon('check')), h('strong', null, t('todayDoneSub'))),
+      alerts.length ? h('div', { class: 'sec-row' }, h('h3', { class: 'section-title' }, t('needsYou')), h('span', { class: 'badge' }, alerts.length)) : null,
       alerts.length ? h('div', { class: 'stack' }, alerts) : null,
-      h('button', { type: 'button', class: `gen-row card ${genState}`, onclick: () => powerSheet(hd.notice, again) },
-        h('span', { class: `row-ic ${genState === 'off' ? 'bad' : genState === 'maint' ? 'warn' : 'ok'}` }, icon('power')),
-        h('span', { class: 'grow' }, h('strong', null, t('pwTitle')), h('small', null, noticeKind ? powerText(noticeKind, hd.notice.meta).replace(/[.。]$/, '') : t('genHint'))),
-        h('span', { class: `gen-dot ${genState}` }),
-        h('span', { class: 'link small' }, t('genChange'))),
       h('span', { hidden: true }, genBtn));
   }
 
@@ -2126,6 +2169,17 @@
       const s = $app.querySelector('input[name=q]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
     }).catch(fail), 250); });
     const again = () => viewPeople();
+    const rowOf = (p) => h('div', { class: `item ${p.active ? '' : 'dim'}`, role: 'button', tabindex: '0', onclick: () => personSheet(p) },
+      h('span', { class: 'av-wrap' }, avatar(p.title), h('i', { class: `pdot ${p.cut_at ? 'cut' : debtTotal(p.id) > 0 ? 'bad' : 'ok'}` })),
+      h('div', { class: 'grow' }, h('strong', null, p.title),
+        h('small', { class: 'muted' }, [p.info.floor ? t('floorN', { n: p.info.floor }) : null, `${p.amps}A`, typeLabel(p.billing_type)].filter(Boolean).join(sep()))),
+      h('div', { class: 'end-col' }, p.cut_at ? h('span', { class: 'state bad' }, t('cutState'))
+        : debtTotal(p.id) > 0 ? h('strong', { class: 'amount bad' }, money(debtTotal(p.id)))
+        : h('span', { class: `state ${p.status === 'active' ? 'ok' : ''}` }, p.status === 'active' ? t('linked') : t('notLinked'))));
+    const groups = {};
+    for (const p of list) { const k = p.info.building || t('noBuilding'); (groups[k] = groups[k] || []).push(p); }
+    const groupKeys = Object.keys(groups).sort((a, b) => a.localeCompare(b));
+    const useGroups = !bld && chip === 'all' && groupKeys.length > 1;
     render(
       head(`${t('tabPeople')} (${people.filter((p) => p.status !== 'pending').length})`,
         [h('button', { type: 'button', class: 'icon-btn scan-btn', 'aria-label': t('qrScan'), onclick: scanAndOpen }, icon('qr')),
@@ -2148,15 +2202,12 @@
         sel.addEventListener('change', () => setBld(sel.value));
         return sel;
       })() : null,
-      list.length ? h('div', { class: 'card flush grid-list' }, list.map((p) => h('div', { class: `item ${p.active ? '' : 'dim'}`, role: 'button', tabindex: '0', onclick: () => personSheet(p) },
-        avatar(p.title),
-        h('div', { class: 'grow' }, h('strong', null, p.title),
-          h('small', { class: 'muted' }, [p.label && p.info.name !== p.label ? p.info.name : null, p.info.building, ltr(p.info.phone)].filter(Boolean).join(sep()))),
-        h('div', { class: 'end-col' },
-          h('span', { class: 'row' }, h('small', { class: 'muted' }, typeLabel(p.billing_type)), h('span', { class: 'pill amps' }, `${p.amps}A`)),
-          p.cut_at ? h('span', { class: 'state bad' }, t('cutState')) : debtTotal(p.id) > 0
-            ? h('span', { class: 'state bad' }, t('owes', { amt: ltr(money(debtTotal(p.id))) }))
-            : h('span', { class: `state ${p.status === 'active' ? 'ok' : ''}` }, p.status === 'active' ? t('linked') : t('notLinked'))))))
+      list.length ? (useGroups
+        ? h('div', { class: 'stack' }, groupKeys.map((k) => h('section', { class: 'stack tight' },
+            h('div', { class: 'sec-row' }, h('h3', { class: 'section-title' }, k),
+              h('small', { class: 'muted' }, [t('subsN', { n: groups[k].length }), groups[k].reduce((a, pp) => a + debtTotal(pp.id), 0) > 0 ? t('owes', { amt: ltr(money(groups[k].reduce((a, pp) => a + debtTotal(pp.id), 0))) }) : null].filter(Boolean).join(sep()))),
+            h('div', { class: 'card flush grid-list' }, groups[k].map(rowOf)))))
+        : h('div', { class: 'card flush grid-list' }, list.map(rowOf)))
         : empty(people.length ? t('noResults') : t('noPeople'), h('button', { type: 'button', class: 'btn primary', onclick: () => personForm(null, again) }, icon('plus'), t('addSubscriber'))));
   }
 
@@ -2169,42 +2220,72 @@
       h('a', { class: 'act', href: `tel:+${intlPhone(p.info.phone)}` }, icon('phone'), h('span', null, t('call'))));
   }
 
-  function personSheet(p) {
-    const line = (label, value, cls) => h('div', { class: 'row between' }, h('span', { class: 'muted' }, label), h('strong', { class: cls || '' }, value));
-    const close = sheet(p.title, h('div', { class: 'stack' },
-      h('div', { class: 'summary' },
-        p.label ? line(t('theirName'), p.info.name || '—') : null,
-        line(t('phone'), p.info.phone || '—', 'ltr'),
-        p.info.building ? line(t('building'), [p.info.building, p.info.floor].filter(Boolean).join(sep())) : null,
-        line(t('subscription'), `${p.amps}A${sep()}${typeLabel(p.billing_type)}`),
-        line(t('appStatus'), p.status === 'active' ? t('linked') : t('notLinked'), p.status === 'active' ? 'ok' : ''),
-        debtTotal(p.id) > 0 ? line(t('totalOwed'), money(debtTotal(p.id)), 'amount bad') : null),
-      h('small', { class: 'muted' }, t('sendLinkHint')),
-      linkButtons(p),
-      h('div', { class: 'grid2' },
-        h('button', { type: 'button', class: 'btn ghost', onclick: () => { close(); statementSheet(p); } }, icon('bills'), t('statement')),
-        h('button', { type: 'button', class: 'btn ghost', onclick: () => { close(); personForm(p, () => viewPeople()); } }, t('edit'))),
-      h('div', { class: 'grid2' },
-        h('button', { type: 'button', class: 'btn ghost', onclick: () => { close(); meterSheet(p).catch(fail); } }, icon('gauge'), t('usage')),
-        h('button', { type: 'button', class: 'btn ghost', onclick: () => qrSheet(p).catch(fail) }, icon('qr'), t('qrCode'))),
-      h('div', { class: 'grid2' },
-        h('button', { type: 'button', class: 'btn ghost', onclick: async () => {
-          if (!(await confirmBox(t('resetConfirm'), t('resetAccess')))) return;
-          const { error } = await sb.rpc('reset_subscriber_access', { p_sub: p.id });
-          if (error) return fail(error);
-          close(); toast(t('resetDone'), 'good'); viewPeople();
-        } }, t('resetAccess')),
-        h('button', { type: 'button', class: 'btn danger ghost', onclick: async () => {
-          if (!(await confirmBox(t('deletePerson', { name: p.title })))) return;
-          try {
-            const dir = `${state.business.id}/${p.id}`;
-            const ls = await sb.storage.from('meters').list(dir, { limit: 1000 });
-            if (ls.data && ls.data.length) await sb.storage.from('meters').remove(ls.data.map((f) => `${dir}/${f.name}`));
-          } catch (e) { console.warn(e); }
-          const { error } = await sb.from('subscribers').delete().eq('id', p.id);
-          if (error) return fail(error);
-          close(); viewPeople();
-        } }, t('delete')))));
+  async function personSheet(p) {
+    const biz = state.business;
+    const owedTotal = debtTotal(p.id);
+    const mine = (state.openBills || []).filter((b) => b.subscriber_id === p.id && owed(b) > 0).sort((a, b) => a.month.localeCompare(b.month));
+    const oldest = mine[0];
+    let close = () => {};
+    const body = h('div', { class: 'stack' },
+      h('div', { class: 'prof-head' }, avatar(p.title),
+        h('div', { class: 'grow' }, h('strong', { class: 'prof-name' }, p.title),
+          h('small', { class: 'muted' }, [p.info.building, p.info.floor ? t('floorN', { n: p.info.floor }) : null, `${p.amps}A`, typeLabel(p.billing_type)].filter(Boolean).join(sep())))),
+      h('div', { class: 'prof-owed card' },
+        h('div', { class: 'row between' }, h('span', { class: 'muted' }, owedTotal > 0 ? t('totalOwed') : t('appStatus')),
+          h('strong', { class: `amount ${owedTotal > 0 ? 'bad' : 'ok'}` }, owedTotal > 0 ? money(owedTotal) : (p.status === 'active' ? t('linked') : t('notLinked')))),
+        h('div', { class: 'grid2' },
+          h('button', { type: 'button', class: 'btn primary', onclick: () => { close(); go('round'); } }, icon('cash'), t('recordPayment')),
+          oldest ? h('button', { type: 'button', class: 'btn ghost', onclick: () => sendTo(p, billMessage(oldest, p), !!p.sms) }, icon(p.sms ? 'send' : 'chat'), t('remind')) : null)),
+      h('div', { class: 'actions' },
+        p.info.phone ? h('a', { class: 'act', href: `tel:+${intlPhone(p.info.phone)}` }, icon('phone'), h('span', null, t('call'))) : null,
+        p.info.phone ? h('button', { type: 'button', class: 'act wa', onclick: () => openExternal(waLink(p.info.phone, '')) }, icon('chat'), h('span', null, 'WhatsApp')) : null,
+        h('button', { type: 'button', class: 'act', onclick: () => { close(); personForm(p, () => viewPeople()); } }, icon('tag'), h('span', null, t('edit'))),
+        h('button', { type: 'button', class: 'act', onclick: () => meterSheet(p).catch(fail) }, icon('gauge'), h('span', null, t('usage')))),
+      h('h4', { class: 'prof-h4' }, t('profLog')),
+      h('div', { class: 'card flush', id: 'prof-hist' }, h('div', { class: 'skeleton' })),
+      h('details', { class: 'prof-more' }, h('summary', null, t('manage')),
+        h('div', { class: 'grid2' },
+          h('button', { type: 'button', class: 'btn ghost', onclick: () => { close(); statementSheet(p); } }, icon('bills'), t('statement')),
+          h('button', { type: 'button', class: 'btn ghost', onclick: () => qrSheet(p).catch(fail) }, icon('qr'), t('qrCode'))),
+        h('div', { class: 'grid2' },
+          h('button', { type: 'button', class: 'btn ghost', onclick: async () => {
+            if (!(await confirmBox(t('resetConfirm'), t('resetAccess')))) return;
+            const { error } = await sb.rpc('reset_subscriber_access', { p_sub: p.id });
+            if (error) return fail(error);
+            close(); toast(t('resetDone'), 'good'); viewPeople();
+          } }, t('resetAccess')),
+          h('button', { type: 'button', class: 'btn danger ghost', onclick: async () => {
+            if (!(await confirmBox(t('deletePerson', { name: p.title })))) return;
+            try {
+              const dir = `${biz.id}/${p.id}`;
+              const ls = await sb.storage.from('meters').list(dir, { limit: 1000 });
+              if (ls.data && ls.data.length) await sb.storage.from('meters').remove(ls.data.map((f) => `${dir}/${f.name}`));
+            } catch (e) { console.warn(e); }
+            const { error } = await sb.from('subscribers').delete().eq('id', p.id);
+            if (error) return fail(error);
+            close(); viewPeople();
+          } }, t('delete')))));
+    close = sheet(p.title, body);
+    try {
+      const { data, error } = await sb.from('bills').select(`*, payments(${PAY})`).eq('subscriber_id', p.id).order('month', { ascending: false }).limit(12);
+      if (error) throw error;
+      const hist = document.getElementById('prof-hist');
+      const items = [];
+      for (const b of data) {
+        const rem = owed(b);
+        items.push(h('div', { class: 'item static' },
+          h('span', { class: `pdot ${rem > 0.004 ? 'bad' : 'ok'} dot-static` }),
+          h('div', { class: 'grow' }, h('strong', null, monthLabel(b.month)), h('small', { class: 'muted' }, billDetail(b))),
+          h('strong', { class: `amount ${rem > 0.004 ? 'bad' : 'ok'}` }, money(b.amount))));
+        for (const x of (b.payments || []).slice().sort((a, c) => a.paid_at.localeCompare(c.paid_at))) {
+          items.push(h('div', { class: 'item static sub-row' },
+            h('span', { class: 'pdot ok dot-static' }),
+            h('div', { class: 'grow' }, h('small', { class: 'muted' }, `${t(x.method)}${sep()}${dateLabel(x.paid_at)}`)),
+            h('strong', { class: 'amount ok' }, `-${money(x.amount)}`)));
+        }
+      }
+      if (hist) hist.replaceChildren(...(items.length ? items : [empty(t('noSubscriptionBills'))]));
+    } catch (e) { const hist = document.getElementById('prof-hist'); if (hist) hist.replaceChildren(h('p', { class: 'muted' }, errMsg(e))); }
   }
 
   function personForm(p, after) {
@@ -2480,6 +2561,10 @@
     const data = hd.bills;
     const oldBills = state.openBills.filter((b) => b.month < m);
     const again = () => viewBills(status, query).catch(fail);
+    const meteredB = state.people.filter((pp) => pp.active && pp.status !== 'pending' && pp.billing_type === 'metered');
+    const readIdsB = new Set((hd.readings || []).map((r) => r.subscriber_id));
+    const readingsDoneB = !meteredB.length || meteredB.filter((pp) => readIdsB.has(pp.id)).length === meteredB.length;
+    const anyUnpaidB = data.some((b) => owed(b) > 0);
     const order = { unpaid: 0, partial: 1, paid: 2 };
     const matches = (b) => {
       if (!q) return true;
@@ -2501,6 +2586,19 @@
     upd.addEventListener('click', () => makeBills(upd, again));
     const lateN = state.mode === 'owner' ? lateRows().filter((x) => !x.p.cut_at).length : 0;
     render(head(t('tabBills'), monthSwitch(again)),
+      (() => {
+        const unsentB = data.filter((b) => owed(b) > 0 && state.people.some((pp) => pp.id === b.subscriber_id && pp.info.phone) && !state.sent[b.id]);
+        const bs = [
+          { l: t('cyPrices'), done: !!hd.tariff, open: () => tariffSheet(hd.tariff, again) },
+          { l: t('cyReadings'), done: readingsDoneB, open: () => go('readings') },
+          { l: t('cyBills'), done: data.length > 0, open: () => (hd.tariff ? makeBills(upd, again) : tariffSheet(null, again)) },
+          { l: t('sendBills'), done: data.length > 0 && !unsentB.length, open: () => (unsentB.length ? sendQueue(unsentB) : null) },
+          { l: t('cyCollect'), done: data.length > 0 && !anyUnpaidB, open: () => go('round') }
+        ];
+        const cur = bs.findIndex((x) => !x.done);
+        return h('div', { class: 'bsteps' }, bs.map((x, i) => h('button', { type: 'button', class: `bstep ${x.done ? 'done' : i === cur ? 'now' : ''}`, onclick: x.open },
+          h('span', { class: 'bstep-n' }, x.done ? icon('check') : String(i + 1)), h('span', { class: 'bstep-l' }, x.l))));
+      })(),
       h('p', { class: 'page-sub' }, t('pgBills')),
       state.openBills.some((b) => owed(b) > 0) ? h('div', { class: 'grid2 big-actions' },
         h('button', { type: 'button', class: 'btn primary', onclick: () => go('round') }, icon('cash'), t('acCollect')),
@@ -4156,7 +4254,7 @@
     const save = h('button', { type: 'submit', class: 'btn primary block' }, t('addCost'));
     const today = new Date().toISOString().slice(0, 10);
     const inMonth = today >= m && today < next;
-    render(head(t('costsTitle'), monthSwitch(again), 'more'),
+    render(head(t('tabMoney'), monthSwitch(again)),
       h('div', { class: 'cols' },
         h('div', { class: 'stack' },
           h('section', { class: `hero-card ${collected - costs >= 0 ? 'clear' : ''}` },
