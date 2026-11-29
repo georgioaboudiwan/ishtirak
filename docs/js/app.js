@@ -415,10 +415,10 @@
 
   $langs.forEach((b) => b.addEventListener('click', switchLang));
 
-  const ownerTabs = [['home', 'tabToday', 'home'], ['bills', 'tabBilling', 'bills'], ['fab'], ['people', 'tabPeople', 'people'], ['more', 'tabMore', 'more']];
+  const ownerTabs = [['home', 'tabToday', 'home'], ['bills', 'tabBilling', 'bills'], ['fab'], ['people', 'tabPeople', 'people'], ['costs', 'tabMoney', 'cash']];
   const subTabs = [['mybills', 'tabBills', 'bills'], ['subnotices', 'tabNotices', 'bell'], ['more', 'tabMore', 'more']];
   const collectorTabs = [['collect', 'tabCollect', 'bills'], ['today', 'tabToday', 'check'], ['more', 'tabMore', 'more']];
-  const parents = { readings: 'home', notices: 'more', invite: 'more', collectors: 'more', reports: 'more', round: 'bills', late: 'home', costs: 'more', logs: 'more', sites: 'more' };
+  const parents = { readings: 'home', notices: 'more', invite: 'more', collectors: 'more', reports: 'more', round: 'bills', late: 'home', logs: 'more', sites: 'more' };
   const PAY = 'id, bill_id, amount, method, note, paid_at, collector_id, lbp_amount, lbp_rate';
 
   const $lens = h('span', { class: 'lens', 'aria-hidden': 'true' });
@@ -1828,7 +1828,7 @@
       h('strong', { class: 'amount tb-v' }, value),
       h('small', { class: 'muted tb-s' }, sub));
     render(
-      head(biz.name, monthSwitch(viewHome)),
+      head(biz.name, [h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('tabMore'), onclick: () => go('more') }, icon('more')), monthSwitch(viewHome)]),
       h('button', { type: 'button', class: 'wallet home-money', onclick: () => { state.billFilter = 'unpaid'; go('bills'); } },
         h('span', { class: 'hm-top' }, h('span', { class: 'wallet-label' }, t('mnCollected')),
           bills.data.length ? h('span', { class: 'amount hm-pct' }, `${pct}%`) : null),
@@ -2561,6 +2561,10 @@
     const data = hd.bills;
     const oldBills = state.openBills.filter((b) => b.month < m);
     const again = () => viewBills(status, query).catch(fail);
+    const meteredB = state.people.filter((pp) => pp.active && pp.status !== 'pending' && pp.billing_type === 'metered');
+    const readIdsB = new Set((hd.readings || []).map((r) => r.subscriber_id));
+    const readingsDoneB = !meteredB.length || meteredB.filter((pp) => readIdsB.has(pp.id)).length === meteredB.length;
+    const anyUnpaidB = data.some((b) => owed(b) > 0);
     const order = { unpaid: 0, partial: 1, paid: 2 };
     const matches = (b) => {
       if (!q) return true;
@@ -2582,6 +2586,19 @@
     upd.addEventListener('click', () => makeBills(upd, again));
     const lateN = state.mode === 'owner' ? lateRows().filter((x) => !x.p.cut_at).length : 0;
     render(head(t('tabBills'), monthSwitch(again)),
+      (() => {
+        const unsentB = data.filter((b) => owed(b) > 0 && state.people.some((pp) => pp.id === b.subscriber_id && pp.info.phone) && !state.sent[b.id]);
+        const bs = [
+          { l: t('cyPrices'), done: !!hd.tariff, open: () => tariffSheet(hd.tariff, again) },
+          { l: t('cyReadings'), done: readingsDoneB, open: () => go('readings') },
+          { l: t('cyBills'), done: data.length > 0, open: () => (hd.tariff ? makeBills(upd, again) : tariffSheet(null, again)) },
+          { l: t('sendBills'), done: data.length > 0 && !unsentB.length, open: () => (unsentB.length ? sendQueue(unsentB) : null) },
+          { l: t('cyCollect'), done: data.length > 0 && !anyUnpaidB, open: () => go('round') }
+        ];
+        const cur = bs.findIndex((x) => !x.done);
+        return h('div', { class: 'bsteps' }, bs.map((x, i) => h('button', { type: 'button', class: `bstep ${x.done ? 'done' : i === cur ? 'now' : ''}`, onclick: x.open },
+          h('span', { class: 'bstep-n' }, x.done ? icon('check') : String(i + 1)), h('span', { class: 'bstep-l' }, x.l))));
+      })(),
       h('p', { class: 'page-sub' }, t('pgBills')),
       state.openBills.some((b) => owed(b) > 0) ? h('div', { class: 'grid2 big-actions' },
         h('button', { type: 'button', class: 'btn primary', onclick: () => go('round') }, icon('cash'), t('acCollect')),
@@ -4237,7 +4254,7 @@
     const save = h('button', { type: 'submit', class: 'btn primary block' }, t('addCost'));
     const today = new Date().toISOString().slice(0, 10);
     const inMonth = today >= m && today < next;
-    render(head(t('costsTitle'), monthSwitch(again), 'more'),
+    render(head(t('tabMoney'), monthSwitch(again)),
       h('div', { class: 'cols' },
         h('div', { class: 'stack' },
           h('section', { class: `hero-card ${collected - costs >= 0 ? 'clear' : ''}` },
