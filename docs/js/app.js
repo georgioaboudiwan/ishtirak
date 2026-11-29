@@ -2220,42 +2220,72 @@
       h('a', { class: 'act', href: `tel:+${intlPhone(p.info.phone)}` }, icon('phone'), h('span', null, t('call'))));
   }
 
-  function personSheet(p) {
-    const line = (label, value, cls) => h('div', { class: 'row between' }, h('span', { class: 'muted' }, label), h('strong', { class: cls || '' }, value));
-    const close = sheet(p.title, h('div', { class: 'stack' },
-      h('div', { class: 'summary' },
-        p.label ? line(t('theirName'), p.info.name || '—') : null,
-        line(t('phone'), p.info.phone || '—', 'ltr'),
-        p.info.building ? line(t('building'), [p.info.building, p.info.floor].filter(Boolean).join(sep())) : null,
-        line(t('subscription'), `${p.amps}A${sep()}${typeLabel(p.billing_type)}`),
-        line(t('appStatus'), p.status === 'active' ? t('linked') : t('notLinked'), p.status === 'active' ? 'ok' : ''),
-        debtTotal(p.id) > 0 ? line(t('totalOwed'), money(debtTotal(p.id)), 'amount bad') : null),
-      h('small', { class: 'muted' }, t('sendLinkHint')),
-      linkButtons(p),
-      h('div', { class: 'grid2' },
-        h('button', { type: 'button', class: 'btn ghost', onclick: () => { close(); statementSheet(p); } }, icon('bills'), t('statement')),
-        h('button', { type: 'button', class: 'btn ghost', onclick: () => { close(); personForm(p, () => viewPeople()); } }, t('edit'))),
-      h('div', { class: 'grid2' },
-        h('button', { type: 'button', class: 'btn ghost', onclick: () => { close(); meterSheet(p).catch(fail); } }, icon('gauge'), t('usage')),
-        h('button', { type: 'button', class: 'btn ghost', onclick: () => qrSheet(p).catch(fail) }, icon('qr'), t('qrCode'))),
-      h('div', { class: 'grid2' },
-        h('button', { type: 'button', class: 'btn ghost', onclick: async () => {
-          if (!(await confirmBox(t('resetConfirm'), t('resetAccess')))) return;
-          const { error } = await sb.rpc('reset_subscriber_access', { p_sub: p.id });
-          if (error) return fail(error);
-          close(); toast(t('resetDone'), 'good'); viewPeople();
-        } }, t('resetAccess')),
-        h('button', { type: 'button', class: 'btn danger ghost', onclick: async () => {
-          if (!(await confirmBox(t('deletePerson', { name: p.title })))) return;
-          try {
-            const dir = `${state.business.id}/${p.id}`;
-            const ls = await sb.storage.from('meters').list(dir, { limit: 1000 });
-            if (ls.data && ls.data.length) await sb.storage.from('meters').remove(ls.data.map((f) => `${dir}/${f.name}`));
-          } catch (e) { console.warn(e); }
-          const { error } = await sb.from('subscribers').delete().eq('id', p.id);
-          if (error) return fail(error);
-          close(); viewPeople();
-        } }, t('delete')))));
+  async function personSheet(p) {
+    const biz = state.business;
+    const owedTotal = debtTotal(p.id);
+    const mine = (state.openBills || []).filter((b) => b.subscriber_id === p.id && owed(b) > 0).sort((a, b) => a.month.localeCompare(b.month));
+    const oldest = mine[0];
+    let close = () => {};
+    const body = h('div', { class: 'stack' },
+      h('div', { class: 'prof-head' }, avatar(p.title),
+        h('div', { class: 'grow' }, h('strong', { class: 'prof-name' }, p.title),
+          h('small', { class: 'muted' }, [p.info.building, p.info.floor ? t('floorN', { n: p.info.floor }) : null, `${p.amps}A`, typeLabel(p.billing_type)].filter(Boolean).join(sep())))),
+      h('div', { class: 'prof-owed card' },
+        h('div', { class: 'row between' }, h('span', { class: 'muted' }, owedTotal > 0 ? t('totalOwed') : t('appStatus')),
+          h('strong', { class: `amount ${owedTotal > 0 ? 'bad' : 'ok'}` }, owedTotal > 0 ? money(owedTotal) : (p.status === 'active' ? t('linked') : t('notLinked')))),
+        h('div', { class: 'grid2' },
+          h('button', { type: 'button', class: 'btn primary', onclick: () => { close(); go('round'); } }, icon('cash'), t('recordPayment')),
+          oldest ? h('button', { type: 'button', class: 'btn ghost', onclick: () => sendTo(p, billMessage(oldest, p), !!p.sms) }, icon(p.sms ? 'send' : 'chat'), t('remind')) : null)),
+      h('div', { class: 'actions' },
+        p.info.phone ? h('a', { class: 'act', href: `tel:+${intlPhone(p.info.phone)}` }, icon('phone'), h('span', null, t('call'))) : null,
+        p.info.phone ? h('button', { type: 'button', class: 'act wa', onclick: () => openExternal(waLink(p.info.phone, '')) }, icon('chat'), h('span', null, 'WhatsApp')) : null,
+        h('button', { type: 'button', class: 'act', onclick: () => { close(); personForm(p, () => viewPeople()); } }, icon('tag'), h('span', null, t('edit'))),
+        h('button', { type: 'button', class: 'act', onclick: () => meterSheet(p).catch(fail) }, icon('gauge'), h('span', null, t('usage')))),
+      h('h4', { class: 'prof-h4' }, t('history')),
+      h('div', { class: 'card flush', id: 'prof-hist' }, h('div', { class: 'skeleton' })),
+      h('details', { class: 'prof-more' }, h('summary', null, t('manage')),
+        h('div', { class: 'grid2' },
+          h('button', { type: 'button', class: 'btn ghost', onclick: () => { close(); statementSheet(p); } }, icon('bills'), t('statement')),
+          h('button', { type: 'button', class: 'btn ghost', onclick: () => qrSheet(p).catch(fail) }, icon('qr'), t('qrCode'))),
+        h('div', { class: 'grid2' },
+          h('button', { type: 'button', class: 'btn ghost', onclick: async () => {
+            if (!(await confirmBox(t('resetConfirm'), t('resetAccess')))) return;
+            const { error } = await sb.rpc('reset_subscriber_access', { p_sub: p.id });
+            if (error) return fail(error);
+            close(); toast(t('resetDone'), 'good'); viewPeople();
+          } }, t('resetAccess')),
+          h('button', { type: 'button', class: 'btn danger ghost', onclick: async () => {
+            if (!(await confirmBox(t('deletePerson', { name: p.title })))) return;
+            try {
+              const dir = `${biz.id}/${p.id}`;
+              const ls = await sb.storage.from('meters').list(dir, { limit: 1000 });
+              if (ls.data && ls.data.length) await sb.storage.from('meters').remove(ls.data.map((f) => `${dir}/${f.name}`));
+            } catch (e) { console.warn(e); }
+            const { error } = await sb.from('subscribers').delete().eq('id', p.id);
+            if (error) return fail(error);
+            close(); viewPeople();
+          } }, t('delete')))));
+    close = sheet(p.title, body);
+    try {
+      const { data, error } = await sb.from('bills').select(`*, payments(${PAY})`).eq('subscriber_id', p.id).order('month', { ascending: false }).limit(12);
+      if (error) throw error;
+      const hist = document.getElementById('prof-hist');
+      const items = [];
+      for (const b of data) {
+        const rem = owed(b);
+        items.push(h('div', { class: 'item static' },
+          h('span', { class: `pdot ${rem > 0.004 ? 'bad' : 'ok'} dot-static` }),
+          h('div', { class: 'grow' }, h('strong', null, monthLabel(b.month)), h('small', { class: 'muted' }, billDetail(b))),
+          h('strong', { class: `amount ${rem > 0.004 ? 'bad' : 'ok'}` }, money(b.amount))));
+        for (const x of (b.payments || []).slice().sort((a, c) => a.paid_at.localeCompare(c.paid_at))) {
+          items.push(h('div', { class: 'item static sub-row' },
+            h('span', { class: 'pdot ok dot-static' }),
+            h('div', { class: 'grow' }, h('small', { class: 'muted' }, `${t(x.method)}${sep()}${dateLabel(x.paid_at)}`)),
+            h('strong', { class: 'amount ok' }, `-${money(x.amount)}`)));
+        }
+      }
+      if (hist) hist.replaceChildren(...(items.length ? items : [empty(t('noSubscriptionBills'))]));
+    } catch (e) { const hist = document.getElementById('prof-hist'); if (hist) hist.replaceChildren(h('p', { class: 'muted' }, errMsg(e))); }
   }
 
   function personForm(p, after) {

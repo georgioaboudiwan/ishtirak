@@ -1023,3 +1023,16 @@ body.nav-fab #dock .lens { display: none; }
 .pdot.ok { background: var(--good); }
 .pdot.bad { background: var(--bad); }
 .pdot.cut { background: var(--faint); }
+
+/* Subscriber profile */
+.prof-head { display: flex; align-items: center; gap: 14px; }
+.prof-head .avatar { width: 56px; height: 56px; border-radius: 18px; font-size: 22px; }
+.prof-name { font-size: 20px; line-height: 1.3; }
+.prof-owed { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.prof-owed .amount { font-size: 22px; }
+.prof-h4 { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.prof-more summary { cursor: pointer; font-weight: 600; min-height: 38px; display: flex; align-items: center; color: var(--muted); }
+.prof-more[open] summary { margin-bottom: 8px; }
+.prof-more .grid2 { margin-top: 8px; }
+.dot-static { position: static; box-shadow: none; flex: none; }
+.sub-row { padding-inline-start: 28px; }
